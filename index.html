@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>🐟☀️ 台股投資記帳本（Taigu 風格雲端同步版）</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -79,6 +79,121 @@
       from { opacity: 0; transform: translateY(-6px); }
       to { opacity: 1; transform: translateY(0); }
     }
+  
+    /* ===== v2 Responsive (iPhone-First + 16:9 Desktop Auto Switch) ===== */
+    .app-container {
+      width: 100%;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    body.mode-desktop .app-container {
+      max-width: 1440px;
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+    }
+    body.mode-mobile {
+      padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+      -webkit-tap-highlight-color: transparent;
+    }
+    body.mode-mobile .app-container {
+      max-width: 100%;
+      padding-left: 0.65rem;
+      padding-right: 0.65rem;
+      padding-top: 0.65rem;
+    }
+    body.mode-mobile input,
+    body.mode-mobile select,
+    body.mode-mobile textarea {
+      font-size: 16px !important;
+    }
+    body.mode-mobile button {
+      min-height: 40px;
+    }
+    body.mode-mobile #mainNav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 45;
+      margin-top: 0 !important;
+      padding: 0.45rem 0.5rem calc(0.45rem + env(safe-area-inset-bottom));
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-top: 1px solid #E2E8F0;
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+    }
+    body.mode-mobile #mainNav .nav-tab {
+      padding: 0.45rem 0.25rem;
+      font-size: 11px;
+    }
+    body.mode-mobile .mobile-card-table {
+      min-width: 0 !important;
+      width: 100%;
+    }
+    body.mode-mobile .mobile-card-table thead {
+      display: none;
+    }
+    body.mode-mobile .mobile-card-table tbody {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      padding: 0.75rem;
+      background: #F8FAFC;
+    }
+    body.mode-mobile .mobile-card-table tbody tr {
+      display: block;
+      background: #FFFFFF;
+      border: 1px solid #E2E8F0;
+      border-radius: 0.9rem;
+      padding: 0.75rem 0.9rem;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    body.mode-mobile .mobile-card-table tbody td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.4rem 0 !important;
+      text-align: right !important;
+      border-bottom: 1px dashed #F1F5F9;
+      white-space: normal !important;
+    }
+    body.mode-mobile .mobile-card-table tbody td:last-child {
+      border-bottom: 0;
+    }
+    body.mode-mobile .mobile-card-table tbody td[data-label]::before {
+      content: attr(data-label);
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #64748B;
+      text-align: left;
+      flex-shrink: 0;
+    }
+    body.mode-mobile .mobile-card-table tbody td[colspan] {
+      display: block;
+      text-align: center !important;
+      border-bottom: 0;
+      padding: 1.5rem 0.5rem !important;
+    }
+    body.mode-mobile .mobile-card-table tbody td[colspan]::before {
+      content: none;
+    }
+    body.mode-desktop .chart-box {
+      height: 23rem;
+    }
+    .sort-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+    .sort-btn:hover { color: #0F172A; }
   </style>
 </head>
 <body class="min-h-screen pb-14">
@@ -130,7 +245,7 @@
   </div>
 
   <!-- 主頁面容器 -->
-  <div class="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6">
+  <div class="app-container max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6">
 
     <!-- 頂部狀態與標題列 -->
     <header class="card px-4 py-3.5 sm:px-6 sm:py-4 mb-4">
@@ -146,7 +261,73 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-2 flex-wrap relative">
+          <button type="button" id="btnLayoutMode" onclick="cycleLayoutMode()" title="點擊切換手機/電腦顯示模式"
+            class="px-2.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+            <span id="layoutModeLabel">📱 手機模式</span>
+          </button>
+
+          <div class="relative">
+            <button type="button" id="btnDateRangeFilter" onclick="toggleDateRangePopover(event)"
+              class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer">
+              <i class="fa-regular fa-calendar text-indigo-600"></i>
+              <span id="dateRangeBtnLabel">全部期間</span>
+            </button>
+
+            <div id="dateRangePopover" class="hidden fixed sm:absolute inset-x-3 sm:inset-x-auto sm:right-0 top-20 sm:top-full sm:mt-2 z-50 sm:w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                <span class="text-sm font-bold text-slate-900">📅 年月區間篩選</span>
+                <button type="button" onclick="closeDateRangePopover()" class="text-slate-400 hover:text-slate-700 text-sm cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="setDateRangePreset('all')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">全部</button>
+                <button type="button" onclick="setDateRangePreset('thisYear')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">今年</button>
+                <button type="button" onclick="setDateRangePreset('3m')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">近3月</button>
+                <button type="button" onclick="setDateRangePreset('6m')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">近6月</button>
+                <button type="button" onclick="setDateRangePreset('1y')" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer">近1年</button>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">起始年月</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <select id="globalStartYear" class="px-2.5 py-2 border border-slate-300 rounded-xl text-xs bg-white"></select>
+                  <select id="globalStartMonth" class="px-2.5 py-2 border border-slate-300 rounded-xl text-xs bg-white">
+                    <option value="">不限月</option>
+                    <option value="01">1 月</option><option value="02">2 月</option><option value="03">3 月</option>
+                    <option value="04">4 月</option><option value="05">5 月</option><option value="06">6 月</option>
+                    <option value="07">7 月</option><option value="08">8 月</option><option value="09">9 月</option>
+                    <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">結束年月</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <select id="globalEndYear" class="px-2.5 py-2 border border-slate-300 rounded-xl text-xs bg-white"></select>
+                  <select id="globalEndMonth" class="px-2.5 py-2 border border-slate-300 rounded-xl text-xs bg-white">
+                    <option value="">不限月</option>
+                    <option value="01">1 月</option><option value="02">2 月</option><option value="03">3 月</option>
+                    <option value="04">4 月</option><option value="05">5 月</option><option value="06">6 月</option>
+                    <option value="07">7 月</option><option value="08">8 月</option><option value="09">9 月</option>
+                    <option value="10">10 月</option><option value="11">11 月</option><option value="12">12 月</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="flex items-start gap-2 text-xs text-slate-600 cursor-pointer pt-1">
+                <input id="globalIncludeCarryover" type="checkbox" class="mt-0.5 w-4 h-4 rounded border-slate-300 shrink-0" />
+                <span>總覽持股包含「區間前買進、留存至結束月」之部位（不勾選則只顯示該區間交易之持股）</span>
+              </label>
+
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" onclick="clearGlobalDateRange()" class="py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">清除(全部)</button>
+                <button type="button" onclick="applyGlobalDateRange()" class="py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">套用區間</button>
+              </div>
+            </div>
+          </div>
+
           <button type="button" id="btnFetchQuotes" onclick="refreshMarketQuotes(true)"
             class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer">
             <i id="quoteSpinIcon" class="fa-solid fa-chart-line text-blue-600"></i>
@@ -165,7 +346,7 @@
       </div>
 
       <!-- 主導覽分頁 -->
-      <nav aria-label="功能分頁" class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-5 gap-1.5 sm:gap-2">
+      <nav id="mainNav" aria-label="功能分頁" class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-5 gap-1.5 sm:gap-2">
         <button type="button" class="nav-tab active rounded-xl py-2 px-1 sm:px-3 text-xs sm:text-sm font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 cursor-pointer" data-tab="overview" onclick="switchTab('overview')">
           <i class="fa-solid fa-briefcase"></i><span>投資總覽</span>
         </button>
@@ -183,6 +364,12 @@
         </button>
       </nav>
     </header>
+
+    <!-- 全域年月區間篩選提示條 -->
+    <div id="globalRangeBanner" class="hidden mb-4 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold bg-indigo-50 border border-indigo-200 text-indigo-800 flex items-center justify-between gap-2">
+      <span id="globalRangeBannerText"></span>
+      <button type="button" onclick="clearGlobalDateRange()" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-xs cursor-pointer shrink-0">清除篩選</button>
+    </div>
 
     <!-- 全域提示 Toast -->
     <div id="globalToast" class="hidden mb-4 rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3 toast-enter"></div>
@@ -264,9 +451,10 @@
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[780px]">
+          <table class="w-full text-left border-collapse min-w-[780px] mobile-card-table">
             <thead>
               <tr class="bg-slate-50 text-slate-500 text-xs font-semibold border-b border-slate-200">
+                <th class="py-3 px-4 text-center">快速記帳</th>
                 <th class="py-3 px-4">股票名稱（代號）</th>
                 <th class="py-3 px-3 text-right">持有股數</th>
                 <th class="py-3 px-3 text-right">平均成本</th>
@@ -275,7 +463,6 @@
                 <th class="py-3 px-3 text-right">目前市值</th>
                 <th class="py-3 px-3 text-right">未實現損益 / 報酬率</th>
                 <th class="py-3 px-3 text-right">比重</th>
-                <th class="py-3 px-4 text-center">快速記帳</th>
               </tr>
             </thead>
             <tbody id="holdingsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -285,28 +472,36 @@
 
       <!-- 已結清標的損益總結 -->
       <div class="card overflow-hidden">
-        <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
               🏁 已結清 / 歷史交易標的戰績
             </h2>
-            <p class="text-xs text-slate-500 mt-0.5">涵蓋已全數賣出或曾經賣出沖銷的股票累計損益（已扣除買賣手續費與交易稅）</p>
+            <p class="text-xs text-slate-500 mt-0.5">涵蓋已全數賣出或曾經賣出沖銷的股票累計損益（點選標題可排序）</p>
           </div>
-          <button type="button" onclick="toggleClosedSection()" class="text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg bg-slate-100 cursor-pointer">
-            <span id="closedToggleLabel">收合</span>
-          </button>
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div class="relative flex-1 sm:w-56">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input id="closedSearchInput" type="text" oninput="renderClosedTable()" placeholder="搜尋股名或代號…"
+                class="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            </div>
+            <button type="button" onclick="toggleClosedSection()" class="shrink-0 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg bg-slate-100 cursor-pointer">
+              <span id="closedToggleLabel">收合</span>
+            </button>
+          </div>
         </div>
         <div id="closedSectionBody" class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[680px]">
+          <table class="w-full text-left border-collapse min-w-[760px] mobile-card-table">
             <thead>
               <tr class="bg-slate-50 text-slate-500 text-xs font-semibold border-b border-slate-200">
-                <th class="py-3 px-4">股票名稱（代號）</th>
-                <th class="py-3 px-3 text-right">已賣出股數</th>
-                <th class="py-3 px-3 text-right">買進總成本</th>
-                <th class="py-3 px-3 text-right">賣出實拿淨額</th>
-                <th class="py-3 px-3 text-right">累計稅費</th>
-                <th class="py-3 px-3 text-right">已實現損益 / 報酬率</th>
-                <th class="py-3 px-4 text-center">交易屬性</th>
+                <th class="py-3 px-4"><button type="button" class="sort-btn" onclick="sortClosedTable('name')">股票名稱（代號） <span id="closedSortIcon-name"></span></button></th>
+                <th class="py-3 px-3 text-right"><button type="button" class="sort-btn ml-auto" onclick="sortClosedTable('soldShares')">已賣出股數 <span id="closedSortIcon-soldShares"></span></button></th>
+                <th class="py-3 px-3 text-right"><button type="button" class="sort-btn ml-auto" onclick="sortClosedTable('soldCost')">買進總成本 <span id="closedSortIcon-soldCost"></span></button></th>
+                <th class="py-3 px-3 text-right"><button type="button" class="sort-btn ml-auto" onclick="sortClosedTable('sellNet')">賣出實拿淨額 <span id="closedSortIcon-sellNet"></span></button></th>
+                <th class="py-3 px-3 text-right"><button type="button" class="sort-btn ml-auto" onclick="sortClosedTable('feesAndTaxes')">累計稅費 <span id="closedSortIcon-feesAndTaxes"></span></button></th>
+                <th class="py-3 px-3 text-right"><button type="button" class="sort-btn ml-auto" onclick="sortClosedTable('realizedPnl')">已實現損益 <span id="closedSortIcon-realizedPnl">▼</span></button></th>
+                <th class="py-3 px-3 text-right"><button type="button" class="sort-btn ml-auto" onclick="sortClosedTable('roi')">報酬率 <span id="closedSortIcon-roi"></span></button></th>
+                <th class="py-3 px-4 text-center"><button type="button" class="sort-btn mx-auto" onclick="sortClosedTable('hasDayTrade')">交易屬性 <span id="closedSortIcon-hasDayTrade"></span></button></th>
               </tr>
             </thead>
             <tbody id="closedTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -314,7 +509,9 @@
         </div>
       </div>
 
-    </section>
+
+
+  </section>
 
     <!-- ===================================== -->
     <!-- 分頁 2：買賣記帳 & 交易明細           -->
@@ -506,7 +703,7 @@
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[900px]">
+          <table class="w-full text-left border-collapse min-w-[900px] mobile-card-table">
             <thead>
               <tr class="bg-slate-50 text-slate-500 text-xs font-semibold border-b border-slate-200">
                 <th class="py-3 px-4">日期</th>
@@ -549,22 +746,37 @@
         </div>
 
         <div class="card p-5">
-          <div class="mb-3">
-            <h3 class="text-base font-bold text-slate-900">🏆 個股總損益排行（已實現 ＋ 未實現）</h3>
-            <p class="text-xs text-slate-500">每檔標的至今為您賺進或虧損的金額</p>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 id="stockPnlChartTitle" class="text-base font-bold text-slate-900">🏆 個股損益排行（已實現 ＋ 未實現）</h3>
+              <p class="text-xs text-slate-500">篩選損益類型並切換獲利或虧損排行</p>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <select id="stockPnlMetric" onchange="renderAnalyticsCharts()" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white">
+                <option value="total">已實現 ＋ 未實現</option>
+                <option value="realized">僅已實現損益</option>
+                <option value="unrealized">僅未實現損益</option>
+              </select>
+              <button type="button" id="btnStockPnlSort" onclick="toggleStockPnlSort()"
+                class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+                獲利最多優先 ↓
+              </button>
+            </div>
           </div>
           <div class="chart-box"><canvas id="chartStockPnl"></canvas></div>
         </div>
 
         <div class="card p-5">
           <div class="mb-3">
-            <h3 class="text-base font-bold text-slate-900">📈 投入成本與累積已實現損益走勢</h3>
-            <p class="text-xs text-slate-500">追蹤持股資金水位與獲利曲線隨時間的變化</p>
+            <h3 class="text-base font-bold text-slate-900">📈 投入成本、持股總市值與累積已實現損益走勢</h3>
+            <p class="text-xs text-slate-500">追蹤持股投入資金水位、總市值（依當日成交價／最新現價）與累積已實現獲利曲線</p>
           </div>
           <div class="chart-box"><canvas id="chartEquityCurve"></canvas></div>
         </div>
 
-        <div class="card p-5">
+
+
+  <div class="card p-5">
           <div class="mb-3">
             <h3 class="text-base font-bold text-slate-900">📅 每月已實現損益與交易稅費</h3>
             <p class="text-xs text-slate-500">檢視各月份獲利表現與手續費、證交稅成本</p>
@@ -611,7 +823,6 @@
             <select id="mStockMarket" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white">
               <option value="上市">上市</option>
               <option value="上櫃">上櫃</option>
-              <option value="興櫃">興櫃</option>
               <option value="未知">其他/未知</option>
             </select>
           </div>
@@ -634,7 +845,7 @@
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[600px]">
+          <table class="w-full text-left border-collapse min-w-[600px] mobile-card-table">
             <thead>
               <tr class="bg-slate-50 text-slate-500 text-xs font-semibold border-b border-slate-200">
                 <th class="py-3 px-4">代號</th>
@@ -767,7 +978,6 @@
             <select id="qStockMarket" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white">
               <option value="上市">上市</option>
               <option value="上櫃">上櫃</option>
-              <option value="興櫃">興櫃</option>
               <option value="未知">其他</option>
             </select>
           </div>
@@ -838,6 +1048,10 @@
   let showClosedSection = true;
   let activeTab = 'overview';
   let dropdownFocusIdx = -1;
+  let globalDateRange = { startYm: '', endYm: '', includeCarryover: false };
+  let closedSortState = { key: 'realizedPnl', dir: 'desc' };
+  let stockPnlSortDir = 'desc';
+  let layoutModePref = localStorage.getItem('stockLayoutModePref') || 'auto';
 
   let chartInstances = {};
   let chartLibPromise = null;
@@ -1161,6 +1375,7 @@
 
     syncSettingsForm();
     populateLedgerYearFilter();
+    populateGlobalRangeYearOptions();
     recomputeAndRenderAll();
   }
 
@@ -1305,15 +1520,25 @@
   }
 
   function computePortfolioLedger() {
-    // 1. 依日期升冪排序；同日內「買進」優先於「賣出」，再依原 rowNumber 排序
+    const startYm = String(globalDateRange.startYm || '').trim();
+    const endYm = String(globalDateRange.endYm || '').trim();
+    const includeCarryover = Boolean(globalDateRange.includeCarryover);
+    const hasRangeFilter = Boolean(startYm || endYm);
+    const inRange = dateStr => {
+      const ym = String(dateStr || '').slice(0, 7);
+      if (startYm && ym < startYm) return false;
+      if (endYm && ym > endYm) return false;
+      return true;
+    };
+
     const sorted = rawTransactions.map((tx, idx) => ({ ...tx, _idx: idx }))
+      .filter(tx => !endYm || String(tx.date || '').slice(0, 7) <= endYm)
       .sort((a, b) => {
         if (a.date !== b.date) return a.date.localeCompare(b.date);
         if (a.side !== b.side) return a.side === '買進' ? -1 : 1;
         return (a.rowNumber || a._idx) - (b.rowNumber || b._idx);
       });
 
-    // 2. 預先計算每日各股買進股數總額（供判定當沖額度）
     const dayBuyTotals = {};
     sorted.forEach(tx => {
       if (tx.side === '買進') {
@@ -1323,43 +1548,78 @@
     });
     const dayRemainingDtBudget = { ...dayBuyTotals };
 
-    // 每檔股票狀態
     const stockStates = {};
     const ensureState = (code, name) => {
       if (!stockStates[code]) {
         stockStates[code] = {
           code,
           name,
-          lots: [], // [{ date, shares, totalCost, unitCost }]
+          lots: [],
           avgShares: 0,
           avgTotalCost: 0,
-          totalBuyCost: 0,
-          totalSellNet: 0,
-          totalSoldShares: 0,
-          totalSoldCostMatched: 0,
-          realizedPnl: 0,
-          totalFees: 0,
-          totalTaxes: 0,
-          winTrades: 0,
-          sellTradeCount: 0,
-          hasDayTrade: false
+          inRangeSoldShares: 0,
+          inRangeSoldCostMatched: 0,
+          inRangeSellNet: 0,
+          inRangeRealizedPnl: 0,
+          inRangeFees: 0,
+          inRangeTaxes: 0,
+          inRangeWinTrades: 0,
+          inRangeSellCount: 0,
+          inRangeHasDayTrade: false
         };
       }
       return stockStates[code];
     };
 
-    const enriched = [];
-    const cashFlows = []; // for XIRR: { date, amount }
+    const enrichedInRange = [];
+    const cashFlowsInRange = [];
+    const datePointMap = new Map();
+    const lastPriceByCode = {};
+
+    const calcSnapshotTotals = () => {
+      let allCost = 0, allMv = 0;
+      let rangeCost = 0, rangeMv = 0;
+      Object.values(stockStates).forEach(st => {
+        const px = lastPriceByCode[st.code] || 0;
+        if (appSettings.costMethod === 'avg') {
+          if (st.avgShares > 0) {
+            allCost += st.avgTotalCost;
+            allMv += px > 0 ? calcTradeAmount(st.avgShares, px) : st.avgTotalCost;
+          }
+        } else {
+          st.lots.forEach(lot => {
+            if (lot.remaining > 0) {
+              const lc = lot.remaining * lot.unitCost;
+              const lm = px > 0 ? calcTradeAmount(lot.remaining, px) : lc;
+              allCost += lc;
+              allMv += lm;
+              if (!hasRangeFilter || inRange(lot.date)) {
+                rangeCost += lc;
+                rangeMv += lm;
+              }
+            }
+          });
+        }
+      });
+      if (!hasRangeFilter || includeCarryover || appSettings.costMethod === 'avg') {
+        return { cost: Math.round(allCost), mv: Math.round(allMv) };
+      }
+      return { cost: Math.round(rangeCost), mv: Math.round(rangeMv) };
+    };
+
+    let runningInRangeRealized = 0;
 
     sorted.forEach(tx => {
       const st = ensureState(tx.code, tx.name);
       const amount = calcTradeAmount(tx.shares, tx.price);
       const fee = calcFee(amount);
-      st.totalFees += fee;
+      const txIsInRange = inRange(tx.date);
+      lastPriceByCode[tx.code] = tx.price;
+
+      if (txIsInRange) st.inRangeFees += fee;
 
       if (tx.side === '買進') {
         const totalCost = amount + fee;
-        st.totalBuyCost += totalCost;
         st.lots.push({
           date: tx.date,
           shares: tx.shares,
@@ -1370,22 +1630,22 @@
         st.avgShares += tx.shares;
         st.avgTotalCost += totalCost;
 
-        cashFlows.push({ date: tx.date, amount: -totalCost });
-
-        enriched.push({
-          ...tx,
-          amount,
-          fee,
-          tax: 0,
-          netCash: -totalCost,
-          isDayTrade: false,
-          dayTradeShares: 0,
-          realizedPnl: null,
-          realizedRoi: null,
-          warning: ''
-        });
+        if (txIsInRange) {
+          cashFlowsInRange.push({ date: tx.date, amount: -totalCost });
+          enrichedInRange.push({
+            ...tx,
+            amount,
+            fee,
+            tax: 0,
+            netCash: -totalCost,
+            isDayTrade: false,
+            dayTradeShares: 0,
+            realizedPnl: null,
+            realizedRoi: null,
+            warning: ''
+          });
+        }
       } else {
-        // 賣出：計算當沖比例與交易稅
         const key = `${tx.date}__${tx.code}`;
         const budget = dayRemainingDtBudget[key] || 0;
         const dtShares = Math.min(tx.shares, budget);
@@ -1407,18 +1667,9 @@
         }
 
         const netProceeds = amount - fee - tax;
-        st.totalTaxes += tax;
-        st.totalSellNet += netProceeds;
-        st.totalSoldShares += tx.shares;
-        st.sellTradeCount += 1;
-        if (dtShares > 0) st.hasDayTrade = true;
 
-        cashFlows.push({ date: tx.date, amount: netProceeds });
-
-        // 計算對應買進成本
         let matchedCost = 0;
         let warning = '';
-
         if (appSettings.costMethod === 'avg') {
           if (st.avgShares >= tx.shares && st.avgShares > 0) {
             const avgUnit = st.avgTotalCost / st.avgShares;
@@ -1433,8 +1684,6 @@
           }
         } else {
           let sharesToMatch = tx.shares;
-
-          // 當沖優先沖銷：先用同日買進批次沖銷當沖股數
           if (appSettings.costMethod === 'daytrade_fifo' && dtShares > 0) {
             let dtNeed = dtShares;
             for (let i = st.lots.length - 1; i >= 0 && dtNeed > 0; i--) {
@@ -1447,8 +1696,6 @@
               sharesToMatch -= take;
             }
           }
-
-          // 其餘依先進先出 (FIFO) 扣抵
           for (let i = 0; i < st.lots.length && sharesToMatch > 0; i++) {
             const lot = st.lots[i];
             if (lot.remaining <= 0) continue;
@@ -1457,7 +1704,6 @@
             lot.remaining -= take;
             sharesToMatch -= take;
           }
-
           if (sharesToMatch > 0) {
             warning = `尚有 ${sharesToMatch.toLocaleString('zh-TW')} 股無對應買進紀錄`;
           }
@@ -1467,28 +1713,46 @@
         const realizedPnl = netProceeds - roundedCost;
         const realizedRoi = roundedCost > 0 ? (realizedPnl / roundedCost * 100) : 0;
 
-        st.totalSoldCostMatched += roundedCost;
-        st.realizedPnl += realizedPnl;
-        if (realizedPnl > 0) st.winTrades += 1;
+        if (txIsInRange) {
+          st.inRangeTaxes += tax;
+          st.inRangeSellNet += netProceeds;
+          st.inRangeSoldShares += tx.shares;
+          st.inRangeSoldCostMatched += roundedCost;
+          st.inRangeRealizedPnl += realizedPnl;
+          st.inRangeSellCount += 1;
+          if (realizedPnl > 0) st.inRangeWinTrades += 1;
+          if (dtShares > 0) st.inRangeHasDayTrade = true;
+          runningInRangeRealized += realizedPnl;
 
-        enriched.push({
-          ...tx,
-          amount,
-          fee,
-          tax,
-          netCash: netProceeds,
-          isDayTrade: dtShares > 0,
-          isPartialDayTrade: dtShares > 0 && normalShares > 0,
-          dayTradeShares: dtShares,
-          matchedCost: roundedCost,
-          realizedPnl,
-          realizedRoi,
-          warning
+          cashFlowsInRange.push({ date: tx.date, amount: netProceeds });
+          enrichedInRange.push({
+            ...tx,
+            amount,
+            fee,
+            tax,
+            netCash: netProceeds,
+            isDayTrade: dtShares > 0,
+            isPartialDayTrade: dtShares > 0 && normalShares > 0,
+            dayTradeShares: dtShares,
+            matchedCost: roundedCost,
+            realizedPnl,
+            realizedRoi,
+            warning
+          });
+        }
+      }
+
+      if (txIsInRange) {
+        const snap = calcSnapshotTotals();
+        datePointMap.set(tx.date, {
+          date: tx.date,
+          cost: snap.cost,
+          marketValue: snap.mv,
+          realized: Math.round(runningInRangeRealized)
         });
       }
     });
 
-    // 整理目前持有庫存 & 已結清標的
     const holdings = [];
     const closedStocks = [];
     const allStocksSummary = [];
@@ -1506,24 +1770,32 @@
     Object.values(stockStates).forEach(st => {
       let remShares = 0;
       let remCost = 0;
+      let fullRemShares = 0;
+
       if (appSettings.costMethod === 'avg') {
-        remShares = st.avgShares;
-        remCost = Math.round(st.avgTotalCost);
+        fullRemShares = st.avgShares;
+        if (!hasRangeFilter || includeCarryover || st.inRangeFees > 0 || st.inRangeSoldShares > 0) {
+          remShares = st.avgShares;
+          remCost = Math.round(st.avgTotalCost);
+        }
       } else {
         st.lots.forEach(lot => {
           if (lot.remaining > 0) {
-            remShares += lot.remaining;
-            remCost += lot.remaining * lot.unitCost;
+            fullRemShares += lot.remaining;
+            if (!hasRangeFilter || includeCarryover || inRange(lot.date)) {
+              remShares += lot.remaining;
+              remCost += lot.remaining * lot.unitCost;
+            }
           }
         });
         remCost = Math.round(remCost);
       }
 
-      totalRealizedPnl += st.realizedPnl;
-      totalFeesAll += st.totalFees;
-      totalTaxesAll += st.totalTaxes;
-      totalSellCount += st.sellTradeCount;
-      totalWinCount += st.winTrades;
+      totalRealizedPnl += st.inRangeRealizedPnl;
+      totalFeesAll += st.inRangeFees;
+      totalTaxesAll += st.inRangeTaxes;
+      totalSellCount += st.inRangeSellCount;
+      totalWinCount += st.inRangeWinTrades;
 
       const meta = stockMasterList.find(m => m.code === st.code);
       const quote = quotesMap[st.code];
@@ -1544,7 +1816,7 @@
           unrealizedNetPnl = (marketValue - estSellFee - estSellTax) - remCost;
         } else {
           hasAllPrices = false;
-          marketValue = remCost; // 尚未抓取現價時，走勢/市值提示會特別標註
+          marketValue = remCost;
         }
 
         const displayPnl = deductEstSellCost ? unrealizedNetPnl : unrealizedPnl;
@@ -1568,7 +1840,7 @@
           unrealizedNetPnl,
           displayPnl: currentPrice > 0 ? displayPnl : 0,
           displayRoi,
-          realizedPnl: st.realizedPnl,
+          realizedPnl: st.inRangeRealizedPnl,
           weight: 0
         });
 
@@ -1577,46 +1849,59 @@
         totalUnrealizedPnl += currentPrice > 0 ? displayPnl : 0;
       }
 
-      if (st.totalSoldShares > 0) {
-        const roi = st.totalSoldCostMatched > 0 ? (st.realizedPnl / st.totalSoldCostMatched * 100) : 0;
+      if (st.inRangeSoldShares > 0) {
+        const roi = st.inRangeSoldCostMatched > 0 ? (st.inRangeRealizedPnl / st.inRangeSoldCostMatched * 100) : 0;
         closedStocks.push({
           code: st.code,
           name: meta?.name || st.name,
           market,
-          soldShares: st.totalSoldShares,
-          soldCost: st.totalSoldCostMatched,
-          sellNet: st.totalSellNet,
-          feesAndTaxes: st.totalFees + st.totalTaxes,
-          realizedPnl: st.realizedPnl,
+          soldShares: st.inRangeSoldShares,
+          soldCost: st.inRangeSoldCostMatched,
+          sellNet: st.inRangeSellNet,
+          feesAndTaxes: st.inRangeFees + st.inRangeTaxes,
+          realizedPnl: st.inRangeRealizedPnl,
           roi,
-          hasDayTrade: st.hasDayTrade,
-          remainingShares: remShares
+          hasDayTrade: st.inRangeHasDayTrade,
+          remainingShares: fullRemShares
         });
       }
 
-      const activeUnrealized = remShares > 0 && currentPrice > 0 ? (deductEstSellCost ? unrealizedNetPnl : unrealizedPnl) : 0;
-      allStocksSummary.push({
-        code: st.code,
-        name: meta?.name || st.name,
-        totalPnl: st.realizedPnl + activeUnrealized,
-        realizedPnl: st.realizedPnl,
-        unrealizedPnl: activeUnrealized
-      });
+      if (st.inRangeSoldShares > 0 || remShares > 0) {
+        const activeUnrealized = remShares > 0 && currentPrice > 0 ? (deductEstSellCost ? unrealizedNetPnl : unrealizedPnl) : 0;
+        allStocksSummary.push({
+          code: st.code,
+          name: meta?.name || st.name,
+          totalPnl: st.inRangeRealizedPnl + activeUnrealized,
+          realizedPnl: st.inRangeRealizedPnl,
+          unrealizedPnl: activeUnrealized,
+          soldShares: st.inRangeSoldShares,
+          remainingShares: remShares
+        });
+      }
     });
 
-    // 計算持股比例
     const denom = totalMarketValue > 0 ? totalMarketValue : totalHoldingCost;
     holdings.forEach(h => {
       const val = totalMarketValue > 0 ? (h.marketValue || h.totalCost) : h.totalCost;
       h.weight = denom > 0 ? (val / denom * 100) : 0;
     });
     holdings.sort((a, b) => (b.marketValue || b.totalCost) - (a.marketValue || a.totalCost));
-    closedStocks.sort((a, b) => b.realizedPnl - a.realizedPnl);
     allStocksSummary.sort((a, b) => b.totalPnl - a.totalPnl);
 
-    // XIRR 計算：加入目前持股市值作為今日終值現金流
+    const equitySeries = Array.from(datePointMap.values());
     const todayStr = getLocalDateStr();
-    const xirrFlows = [...cashFlows];
+    const todayYm = todayStr.slice(0, 7);
+    if (holdings.length > 0 && (!endYm || endYm >= todayYm)) {
+      const liveMv = holdings.reduce((s, h) => s + (h.currentPrice > 0 ? h.marketValue : h.totalCost), 0);
+      equitySeries.push({
+        date: '今日(現價)',
+        cost: Math.round(totalHoldingCost),
+        marketValue: Math.round(liveMv),
+        realized: Math.round(totalRealizedPnl)
+      });
+    }
+
+    const xirrFlows = [...cashFlowsInRange];
     const effectiveEndValue = totalMarketValue > 0 ? totalMarketValue : totalHoldingCost;
     if (effectiveEndValue > 0) {
       xirrFlows.push({ date: todayStr, amount: effectiveEndValue });
@@ -1627,8 +1912,9 @@
     const totalHoldingShares = holdings.reduce((s, h) => s + h.shares, 0);
 
     ledgerModel = {
-      enrichedTx: enriched.slice().reverse(), // 新交易顯示在最上方
-      enrichedChronological: enriched,
+      enrichedTx: enrichedInRange.slice().reverse(),
+      enrichedChronological: enrichedInRange,
+      equitySeries,
       holdings,
       closedStocks,
       allStocksSummary,
@@ -1793,7 +2079,7 @@
     const tbody = document.getElementById('holdingsTableBody');
     const list = ledgerModel.holdings;
     if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" class="text-center py-10 text-slate-400">目前沒有持有中的股票（若已全部賣出，請見下方歷史戰績）</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center py-10 text-slate-400">目前此條件下沒有持有中的股票（若已全部賣出，請見下方歷史戰績）</td></tr>';
       return;
     }
 
@@ -1811,35 +2097,35 @@
 
       return `
         <tr class="hover:bg-slate-50/80 transition">
-          <td class="py-3.5 px-4">
+          <td data-label="快速記帳" class="py-3.5 px-4 text-center whitespace-nowrap">
+            <button type="button" onclick="quickTradeStock('${escapeHtml(h.code)}', '買進')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold mr-1 cursor-pointer">買</button>
+            <button type="button" onclick="quickTradeStock('${escapeHtml(h.code)}', '賣出')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold cursor-pointer">賣</button>
+          </td>
+          <td data-label="股票標的" class="py-3.5 px-4">
             <div class="font-bold text-slate-900">${escapeHtml(h.name)} <span class="num text-slate-500 font-medium">(${escapeHtml(h.code)})</span></div>
-            <div class="flex items-center gap-1.5 mt-0.5">
+            <div class="flex items-center justify-end sm:justify-start gap-1.5 mt-0.5">
               <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">${escapeHtml(h.market)}</span>
               ${h.isEtf ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">ETF</span>' : ''}
             </div>
           </td>
-          <td class="py-3.5 px-3 text-right">
+          <td data-label="持有股數" class="py-3.5 px-3 text-right">
             <div class="font-bold text-slate-900 num">${h.shares.toLocaleString('zh-TW')}</div>
             <div class="text-[11px] text-slate-400 num">${lotsText} 張</div>
           </td>
-          <td class="py-3.5 px-3 text-right num text-slate-700">$${h.avgCost.toFixed(2)}</td>
-          <td class="py-3.5 px-3 text-right num font-semibold text-slate-900">$${h.totalCost.toLocaleString('zh-TW')}</td>
-          <td class="py-3.5 px-3 text-right">
+          <td data-label="平均成本" class="py-3.5 px-3 text-right num text-slate-700">$${h.avgCost.toFixed(2)}</td>
+          <td data-label="付出總成本" class="py-3.5 px-3 text-right num font-semibold text-slate-900">$${h.totalCost.toLocaleString('zh-TW')}</td>
+          <td data-label="目前現價" class="py-3.5 px-3 text-right">
             <button type="button" onclick="promptManualPrice('${escapeHtml(h.code)}')" title="點擊手動輸入試算現價" class="text-right hover:bg-blue-50 px-2 py-1 rounded-lg transition cursor-pointer">
               ${quoteBadge}
             </button>
           </td>
-          <td class="py-3.5 px-3 text-right num font-bold text-slate-900">${h.currentPrice > 0 ? `$${h.marketValue.toLocaleString('zh-TW')}` : '—'}</td>
-          <td class="py-3.5 px-3 text-right">${pnlHtml}</td>
-          <td class="py-3.5 px-3 text-right">
+          <td data-label="目前市值" class="py-3.5 px-3 text-right num font-bold text-slate-900">${h.currentPrice > 0 ? `$${h.marketValue.toLocaleString('zh-TW')}` : '—'}</td>
+          <td data-label="未實現損益 / 報酬率" class="py-3.5 px-3 text-right">${pnlHtml}</td>
+          <td data-label="持股比重" class="py-3.5 px-3 text-right">
             <div class="text-xs font-semibold num text-slate-700">${h.weight.toFixed(1)}%</div>
             <div class="w-16 ml-auto bg-slate-100 h-1.5 rounded-full overflow-hidden mt-1">
               <div class="bg-slate-800 h-full" style="width:${Math.min(100, h.weight).toFixed(1)}%"></div>
             </div>
-          </td>
-          <td class="py-3.5 px-4 text-center whitespace-nowrap">
-            <button type="button" onclick="quickTradeStock('${escapeHtml(h.code)}', '買進')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold mr-1 cursor-pointer">買</button>
-            <button type="button" onclick="quickTradeStock('${escapeHtml(h.code)}', '賣出')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold cursor-pointer">賣</button>
           </td>
         </tr>`;
     }).join('');
@@ -1862,25 +2148,58 @@
     recomputeAndRenderAll();
   }
 
+  function sortClosedTable(key) {
+    if (closedSortState.key === key) {
+      closedSortState.dir = closedSortState.dir === 'desc' ? 'asc' : 'desc';
+    } else {
+      closedSortState.key = key;
+      closedSortState.dir = key === 'name' ? 'asc' : 'desc';
+    }
+    renderClosedTable();
+  }
+
   function renderClosedTable() {
     const tbody = document.getElementById('closedTableBody');
-    const list = ledgerModel.closedStocks;
-    if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-slate-400">尚無已賣出結清的紀錄</td></tr>';
+    const q = (document.getElementById('closedSearchInput')?.value || '').trim().toLowerCase();
+
+    ['name', 'soldShares', 'soldCost', 'sellNet', 'feesAndTaxes', 'realizedPnl', 'roi', 'hasDayTrade'].forEach(k => {
+      const iconEl = document.getElementById(`closedSortIcon-${k}`);
+      if (!iconEl) return;
+      iconEl.textContent = closedSortState.key === k ? (closedSortState.dir === 'desc' ? '▼' : '▲') : '';
+    });
+
+    const filtered = ledgerModel.closedStocks.filter(c => {
+      if (!q) return true;
+      return `${c.name} ${c.code}`.toLowerCase().includes(q);
+    });
+
+    const dirMul = closedSortState.dir === 'desc' ? -1 : 1;
+    const sorted = filtered.slice().sort((a, b) => {
+      const k = closedSortState.key;
+      if (k === 'name') {
+        return a.code.localeCompare(b.code) * dirMul;
+      }
+      if (k === 'hasDayTrade') {
+        return ((a.hasDayTrade ? 1 : 0) - (b.hasDayTrade ? 1 : 0)) * dirMul;
+      }
+      return ((Number(a[k]) || 0) - (Number(b[k]) || 0)) * dirMul;
+    });
+
+    if (sorted.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-slate-400">查無符合條件的已結清 / 賣出標的</td></tr>';
       return;
     }
-    tbody.innerHTML = list.map(c => `
+
+    tbody.innerHTML = sorted.map(c => `
       <tr class="hover:bg-slate-50/80 transition">
-        <td class="py-3 px-4 font-bold text-slate-900">${escapeHtml(c.name)} <span class="num text-slate-500 font-medium">(${escapeHtml(c.code)})</span></td>
-        <td class="py-3 px-3 text-right num">${c.soldShares.toLocaleString('zh-TW')}</td>
-        <td class="py-3 px-3 text-right num">$${c.soldCost.toLocaleString('zh-TW')}</td>
-        <td class="py-3 px-3 text-right num">$${c.sellNet.toLocaleString('zh-TW')}</td>
-        <td class="py-3 px-3 text-right num text-slate-500">$${c.feesAndTaxes.toLocaleString('zh-TW')}</td>
-        <td class="py-3 px-3 text-right">
-          <span class="font-bold num ${pnlColorClass(c.realizedPnl)}">${formatSignedMoney(c.realizedPnl)}</span>
-          <span class="text-xs num ml-1 ${pnlColorClass(c.realizedPnl)}">(${formatSignedPct(c.roi)})</span>
-        </td>
-        <td class="py-3 px-4 text-center space-x-1">
+        <td data-label="股票名稱（代號）" class="py-3 px-4 font-bold text-slate-900">${escapeHtml(c.name)} <span class="num text-slate-500 font-medium">(${escapeHtml(c.code)})</span></td>
+        <td data-label="已賣出股數" class="py-3 px-3 text-right num">${c.soldShares.toLocaleString('zh-TW')}</td>
+        <td data-label="買進總成本" class="py-3 px-3 text-right num">$${c.soldCost.toLocaleString('zh-TW')}</td>
+        <td data-label="賣出實拿淨額" class="py-3 px-3 text-right num">$${c.sellNet.toLocaleString('zh-TW')}</td>
+        <td data-label="累計稅費" class="py-3 px-3 text-right num text-slate-500">$${c.feesAndTaxes.toLocaleString('zh-TW')}</td>
+        <td data-label="已實現損益" class="py-3 px-3 text-right font-bold num ${pnlColorClass(c.realizedPnl)}">${formatSignedMoney(c.realizedPnl)}</td>
+        <td data-label="報酬率" class="py-3 px-3 text-right font-semibold num ${pnlColorClass(c.realizedPnl)}">${formatSignedPct(c.roi)}</td>
+        <td data-label="交易屬性" class="py-3 px-4 text-center space-x-1">
           ${c.hasDayTrade ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 font-semibold">⚡ 含當沖</span>' : '<span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">波段</span>'}
           ${c.remainingShares === 0 ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">已清倉</span>' : '<span class="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">部分持有</span>'}
         </td>
@@ -2395,20 +2714,20 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
 
       return `
         <tr class="hover:bg-slate-50/80 transition">
-          <td class="py-3 px-4 num text-slate-600 whitespace-nowrap">${escapeHtml(tx.date)}</td>
-          <td class="py-3 px-3 whitespace-nowrap">${sideBadge}</td>
-          <td class="py-3 px-3">
+          <td data-label="交易日期" class="py-3 px-4 num text-slate-600 whitespace-nowrap">${escapeHtml(tx.date)}</td>
+          <td data-label="項目" class="py-3 px-3 whitespace-nowrap">${sideBadge}</td>
+          <td data-label="股票標的" class="py-3 px-3">
             <div class="font-bold text-slate-900">${escapeHtml(tx.label)}</div>
             ${noteHtml}${warnHtml}
           </td>
-          <td class="py-3 px-3 text-right num">${tx.shares.toLocaleString('zh-TW')}</td>
-          <td class="py-3 px-3 text-right num">${tx.price.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          <td class="py-3 px-3 text-right num text-slate-700">$${tx.amount.toLocaleString('zh-TW')}</td>
-          <td class="py-3 px-3 text-right num text-slate-500">$${tx.fee.toLocaleString('zh-TW')}</td>
-          <td class="py-3 px-3 text-right num text-slate-500">${tx.tax > 0 ? `$${tx.tax.toLocaleString('zh-TW')}` : '—'}</td>
-          <td class="py-3 px-3 text-right num font-semibold ${tx.netCash < 0 ? 'text-slate-800' : 'tw-up'}">${tx.netCash < 0 ? `-$${Math.abs(tx.netCash).toLocaleString('zh-TW')}` : `+$${tx.netCash.toLocaleString('zh-TW')}`}</td>
-          <td class="py-3 px-3 text-right">${pnlCell}</td>
-          <td class="py-3 px-4 text-center whitespace-nowrap">
+          <td data-label="股數" class="py-3 px-3 text-right num">${tx.shares.toLocaleString('zh-TW')}</td>
+          <td data-label="單價" class="py-3 px-3 text-right num">${tx.price.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          <td data-label="成交金額" class="py-3 px-3 text-right num text-slate-700">$${tx.amount.toLocaleString('zh-TW')}</td>
+          <td data-label="手續費" class="py-3 px-3 text-right num text-slate-500">$${tx.fee.toLocaleString('zh-TW')}</td>
+          <td data-label="交易稅" class="py-3 px-3 text-right num text-slate-500">${tx.tax > 0 ? `$${tx.tax.toLocaleString('zh-TW')}` : '—'}</td>
+          <td data-label="實收付淨額" class="py-3 px-3 text-right num font-semibold ${tx.netCash < 0 ? 'text-slate-800' : 'tw-up'}">${tx.netCash < 0 ? `-$${Math.abs(tx.netCash).toLocaleString('zh-TW')}` : `+$${tx.netCash.toLocaleString('zh-TW')}`}</td>
+          <td data-label="已實現損益" class="py-3 px-3 text-right">${pnlCell}</td>
+          <td data-label="操作" class="py-3 px-4 text-center whitespace-nowrap">
             <button type="button" onclick="beginTradeEdit(${idx})" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold mr-1 cursor-pointer">編輯</button>
             <button type="button" onclick="deleteTransaction(${idx})" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold cursor-pointer">刪除</button>
           </td>
@@ -2433,12 +2752,12 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       const qObj = quotesMap[s.code];
       return `
         <tr class="hover:bg-slate-50/80 transition">
-          <td class="py-3 px-4 num font-bold text-slate-900">${escapeHtml(s.code)}</td>
-          <td class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(s.name)}</td>
-          <td class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(s.market)}</span></td>
-          <td class="py-3 px-4">${s.isEtf ? '<span class="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">ETF</span>' : '<span class="text-xs text-slate-400">一般股</span>'}</td>
-          <td class="py-3 px-4 text-right num">${qObj?.price > 0 ? `$${qObj.price}` : '—'}</td>
-          <td class="py-3 px-4 text-center whitespace-nowrap">
+          <td data-label="代號" class="py-3 px-4 num font-bold text-slate-900">${escapeHtml(s.code)}</td>
+          <td data-label="名稱" class="py-3 px-4 font-semibold text-slate-800">${escapeHtml(s.name)}</td>
+          <td data-label="市場別" class="py-3 px-4"><span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(s.market)}</span></td>
+          <td data-label="屬性" class="py-3 px-4">${s.isEtf ? '<span class="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">ETF</span>' : '<span class="text-xs text-slate-400">一般股</span>'}</td>
+          <td data-label="最新現價" class="py-3 px-4 text-right num">${qObj?.price > 0 ? `$${qObj.price}` : '—'}</td>
+          <td data-label="操作" class="py-3 px-4 text-center whitespace-nowrap">
             <button type="button" onclick="editStockMaster('${escapeHtml(s.code)}')" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold mr-1 cursor-pointer">帶入編輯</button>
             <button type="button" onclick="deleteStockMaster('${escapeHtml(s.code)}')" class="px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs font-semibold cursor-pointer">刪除</button>
           </td>
@@ -2606,6 +2925,13 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
   // ==========================================================
   // 11. 績效分析圖表（Chart.js 延遲載入，Taigu 邏輯）
   // ==========================================================
+  function toggleStockPnlSort() {
+    stockPnlSortDir = stockPnlSortDir === 'desc' ? 'asc' : 'desc';
+    const btn = document.getElementById('btnStockPnlSort');
+    if (btn) btn.textContent = stockPnlSortDir === 'desc' ? '獲利最多優先 ↓' : '虧損最多優先 ↑';
+    renderAnalyticsCharts();
+  }
+
   function destroyCharts() {
     Object.values(chartInstances).forEach(c => { try { c.destroy(); } catch (_) {} });
     chartInstances = {};
@@ -2618,7 +2944,6 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
 
     const palette = ['#0F172A', '#2563EB', '#059669', '#D97706', '#DC2626', '#7C3AED', '#0891B2', '#DB2777', '#65A30D', '#475569'];
 
-    // 1. 持股配置圓餅圖
     const basis = document.getElementById('allocBasis')?.value || 'market';
     const allocLabels = ledgerModel.holdings.map(h => `${h.name}(${h.code})`);
     const allocData = ledgerModel.holdings.map(h => basis === 'cost' ? h.totalCost : (h.marketValue || h.totalCost));
@@ -2655,16 +2980,37 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       }
     });
 
-    // 2. 個股總損益橫條圖（紅賺綠賠）
-    const pnlItems = ledgerModel.allStocksSummary.slice(0, 15);
+    const metric = document.getElementById('stockPnlMetric')?.value || 'total';
+    const titleEl = document.getElementById('stockPnlChartTitle');
+    if (titleEl) {
+      titleEl.textContent = metric === 'realized'
+        ? '🏆 個股損益排行（僅已實現損益）'
+        : metric === 'unrealized'
+          ? '🏆 個股損益排行（僅未實現損益）'
+          : '🏆 個股損益排行（已實現 ＋ 未實現）';
+    }
+
+    const pnlCandidates = ledgerModel.allStocksSummary
+      .filter(s => {
+        if (metric === 'realized') return s.soldShares > 0;
+        if (metric === 'unrealized') return s.remainingShares > 0;
+        return true;
+      })
+      .map(s => ({
+        label: `${s.name}(${s.code})`,
+        val: Math.round(metric === 'realized' ? s.realizedPnl : (metric === 'unrealized' ? s.unrealizedPnl : s.totalPnl))
+      }))
+      .sort((a, b) => stockPnlSortDir === 'desc' ? (b.val - a.val) : (a.val - b.val))
+      .slice(0, 15);
+
     chartInstances.stockPnl = new Chart(document.getElementById('chartStockPnl'), {
       type: 'bar',
       data: {
-        labels: pnlItems.map(s => `${s.name}(${s.code})`),
+        labels: pnlCandidates.map(s => s.label),
         datasets: [{
-          label: '總損益 (元)',
-          data: pnlItems.map(s => Math.round(s.totalPnl)),
-          backgroundColor: pnlItems.map(s => s.totalPnl >= 0 ? 'rgba(220, 38, 38, 0.85)' : 'rgba(5, 150, 105, 0.85)'),
+          label: '損益 (元)',
+          data: pnlCandidates.map(s => s.val),
+          backgroundColor: pnlCandidates.map(s => s.val >= 0 ? 'rgba(220, 38, 38, 0.85)' : 'rgba(5, 150, 105, 0.85)'),
           borderRadius: 6
         }]
       },
@@ -2676,7 +3022,7 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: ctx => `總損益：${formatSignedMoney(ctx.raw)}`
+              label: ctx => `損益：${formatSignedMoney(ctx.raw)}`
             }
           }
         },
@@ -2687,48 +3033,38 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       }
     });
 
-    // 3. 投入成本水位與累積已實現損益走勢
-    const chron = ledgerModel.enrichedChronological || [];
-    const dateMap = new Map();
-    let cumCostHeld = 0;
-    let cumRealized = 0;
-
-    chron.forEach(tx => {
-      if (tx.side === '買進') {
-        cumCostHeld += Math.abs(tx.netCash);
-      } else {
-        cumCostHeld = Math.max(0, cumCostHeld - (tx.matchedCost || 0));
-        cumRealized += (tx.realizedPnl || 0);
-      }
-      dateMap.set(tx.date, { cost: Math.round(cumCostHeld), realized: Math.round(cumRealized) });
-    });
-
-    const curveDates = Array.from(dateMap.keys());
-    const curveCost = curveDates.map(d => dateMap.get(d).cost);
-    const curveRealized = curveDates.map(d => dateMap.get(d).realized);
-
+    const series = ledgerModel.equitySeries || [];
     chartInstances.equity = new Chart(document.getElementById('chartEquityCurve'), {
       type: 'line',
       data: {
-        labels: curveDates,
+        labels: series.map(p => p.date),
         datasets: [
           {
-            label: '持股投入資金水位',
-            data: curveCost,
+            label: '持股投入成本水位',
+            data: series.map(p => p.cost),
             borderColor: '#0F172A',
-            backgroundColor: 'rgba(15, 23, 42, 0.08)',
+            backgroundColor: 'rgba(15, 23, 42, 0.06)',
             fill: true,
             tension: 0.2,
             borderWidth: 2
           },
           {
+            label: '持股總市值',
+            data: series.map(p => p.marketValue),
+            borderColor: '#2563EB',
+            backgroundColor: 'rgba(37, 99, 235, 0.08)',
+            fill: false,
+            tension: 0.2,
+            borderWidth: 2.5
+          },
+          {
             label: '累計已實現損益',
-            data: curveRealized,
+            data: series.map(p => p.realized),
             borderColor: '#DC2626',
             backgroundColor: '#DC2626',
             fill: false,
             tension: 0.2,
-            borderWidth: 2.5
+            borderWidth: 2.2
           }
         ]
       },
@@ -2744,7 +3080,7 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       }
     });
 
-    // 4. 每月已實現損益 & 交易稅費
+    const chron = ledgerModel.enrichedChronological || [];
     const monthStats = new Map();
     chron.forEach(tx => {
       const ym = tx.date.slice(0, 7);
@@ -3016,8 +3352,179 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
     }
   });
 
+  function detectIsDesktop16x9() {
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    return w >= 1024 && (w / h) >= 1.35;
+  }
+
+  function applyResponsiveLayout() {
+    const mode = layoutModePref === 'auto'
+      ? (detectIsDesktop16x9() ? 'desktop' : 'mobile')
+      : layoutModePref;
+
+    document.body.classList.toggle('mode-desktop', mode === 'desktop');
+    document.body.classList.toggle('mode-mobile', mode === 'mobile');
+
+    const lbl = document.getElementById('layoutModeLabel');
+    if (lbl) {
+      if (layoutModePref === 'auto') {
+        lbl.textContent = mode === 'desktop' ? '🖥️ 電腦版(自動)' : '📱 iPhone版(自動)';
+      } else {
+        lbl.textContent = mode === 'desktop' ? '🖥️ 電腦版(鎖定)' : '📱 手機版(鎖定)';
+      }
+    }
+
+    if (activeTab === 'analytics') {
+      Object.values(chartInstances).forEach(c => { try { c.resize(); } catch (_) {} });
+    }
+  }
+
+  function cycleLayoutMode() {
+    layoutModePref = layoutModePref === 'auto' ? 'desktop' : (layoutModePref === 'desktop' ? 'mobile' : 'auto');
+    try { localStorage.setItem('stockLayoutModePref', layoutModePref); } catch (_) {}
+    applyResponsiveLayout();
+  }
+
+  function populateGlobalRangeYearOptions() {
+    const sY = document.getElementById('globalStartYear');
+    const eY = document.getElementById('globalEndYear');
+    if (!sY || !eY) return;
+    const curYear = String(new Date().getFullYear());
+    const years = Array.from(new Set([
+      curYear,
+      ...rawTransactions.map(t => String(t.date || '').slice(0, 4)).filter(y => /^\d{4}$/.test(y))
+    ])).sort().reverse();
+
+    const prevS = sY.value;
+    const prevE = eY.value;
+    const opts = '<option value="">不限年</option>' + years.map(y => `<option value="${y}">${y} 年</option>`).join('');
+    sY.innerHTML = opts;
+    eY.innerHTML = opts;
+    sY.value = years.includes(prevS) ? prevS : '';
+    eY.value = years.includes(prevE) ? prevE : '';
+  }
+
+  function toggleDateRangePopover(event) {
+    if (event) event.stopPropagation();
+    document.getElementById('dateRangePopover')?.classList.toggle('hidden');
+  }
+
+  function closeDateRangePopover() {
+    document.getElementById('dateRangePopover')?.classList.add('hidden');
+  }
+
+  function setDateRangePreset(preset) {
+    const now = new Date();
+    const curY = String(now.getFullYear());
+    const curM = String(now.getMonth() + 1).padStart(2, '0');
+    const sY = document.getElementById('globalStartYear');
+    const sM = document.getElementById('globalStartMonth');
+    const eY = document.getElementById('globalEndYear');
+    const eM = document.getElementById('globalEndMonth');
+
+    if (preset === 'all') {
+      sY.value = ''; sM.value = ''; eY.value = ''; eM.value = '';
+      applyGlobalDateRange();
+      return;
+    }
+
+    if (preset === 'thisYear') {
+      sY.value = curY; sM.value = '01';
+      eY.value = curY; eM.value = curM;
+      applyGlobalDateRange();
+      return;
+    }
+
+    const monthsBack = preset === '3m' ? 2 : (preset === '6m' ? 5 : 11);
+    const startDate = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
+    const startYStr = String(startDate.getFullYear());
+    if (!Array.from(sY.options).some(o => o.value === startYStr)) {
+      const opt = document.createElement('option');
+      opt.value = startYStr; opt.textContent = `${startYStr} 年`;
+      sY.appendChild(opt);
+    }
+    sY.value = startYStr;
+    sM.value = String(startDate.getMonth() + 1).padStart(2, '0');
+    eY.value = curY;
+    eM.value = curM;
+    applyGlobalDateRange();
+  }
+
+  function applyGlobalDateRange() {
+    const sy = document.getElementById('globalStartYear').value;
+    const sm = document.getElementById('globalStartMonth').value;
+    const ey = document.getElementById('globalEndYear').value;
+    const em = document.getElementById('globalEndMonth').value;
+
+    const startYm = sy ? `${sy}-${sm || '01'}` : '';
+    const endYm = ey ? `${ey}-${em || '12'}` : '';
+    if (startYm && endYm && startYm > endYm) {
+      showToast('起始年月不能晚於結束年月', 'error');
+      return;
+    }
+
+    globalDateRange = {
+      startYm,
+      endYm,
+      includeCarryover: Boolean(document.getElementById('globalIncludeCarryover')?.checked)
+    };
+    updateDateRangeUiState();
+    closeDateRangePopover();
+    recomputeAndRenderAll();
+  }
+
+  function clearGlobalDateRange() {
+    document.getElementById('globalStartYear').value = '';
+    document.getElementById('globalStartMonth').value = '';
+    document.getElementById('globalEndYear').value = '';
+    document.getElementById('globalEndMonth').value = '';
+    document.getElementById('globalIncludeCarryover').checked = false;
+    globalDateRange = { startYm: '', endYm: '', includeCarryover: false };
+    updateDateRangeUiState();
+    closeDateRangePopover();
+    recomputeAndRenderAll();
+  }
+
+  function updateDateRangeUiState() {
+    const btn = document.getElementById('btnDateRangeFilter');
+    const lbl = document.getElementById('dateRangeBtnLabel');
+    const banner = document.getElementById('globalRangeBanner');
+    const bannerTxt = document.getElementById('globalRangeBannerText');
+    const { startYm, endYm, includeCarryover } = globalDateRange;
+
+    if (!startYm && !endYm) {
+      if (lbl) lbl.textContent = '全部期間';
+      if (btn) btn.className = 'px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer';
+      banner?.classList.add('hidden');
+      return;
+    }
+
+    const rangeLabel = `${startYm ? startYm.replace('-', '/') : '最早'} ～ ${endYm ? endYm.replace('-', '/') : '最新'}`;
+    if (lbl) lbl.textContent = rangeLabel;
+    if (btn) btn.className = 'px-3 py-2 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer';
+    if (banner && bannerTxt) {
+      bannerTxt.textContent = `目前全站篩選區間：${rangeLabel}（${includeCarryover ? '含前期留存持股' : '僅統計區間內交易部位'}）`;
+      banner.classList.remove('hidden');
+    }
+  }
+
+  document.addEventListener('click', e => {
+    const btn = document.getElementById('btnDateRangeFilter');
+    const pop = document.getElementById('dateRangePopover');
+    if (btn && pop && !btn.contains(e.target) && !pop.contains(e.target)) {
+      closeDateRangePopover();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    applyResponsiveLayout();
+  }, { passive: true });
+
   window.addEventListener('DOMContentLoaded', () => {
     document.getElementById('tradeDate').value = getLocalDateStr();
+    applyResponsiveLayout();
+    populateGlobalRangeYearOptions();
     initAuth();
   });
 </script>
