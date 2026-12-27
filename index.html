@@ -3133,6 +3133,13 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
     renderAnalyticsCharts();
   }
 
+  function toggleEquityAxisMode() {
+    equityDualAxis = !equityDualAxis;
+    const btn = document.getElementById('btnEquityAxisMode');
+    if (btn) btn.textContent = equityDualAxis ? '雙軸放大損益' : '同軸金額對比';
+    renderAnalyticsCharts();
+  }
+
   function destroyCharts() {
     Object.values(chartInstances).forEach(c => { try { c.destroy(); } catch (_) {} });
     chartInstances = {};
@@ -3145,9 +3152,24 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
 
     const palette = ['#0F172A', '#2563EB', '#059669', '#D97706', '#DC2626', '#7C3AED', '#0891B2', '#DB2777', '#65A30D', '#475569'];
 
+    // 1. 持股配置圓餅圖（市值 / 本金 / 市場別）
     const basis = document.getElementById('allocBasis')?.value || 'market';
-    const allocLabels = ledgerModel.holdings.map(h => `${h.name}(${h.code})`);
-    const allocData = ledgerModel.holdings.map(h => basis === 'cost' ? h.totalCost : (h.marketValue || h.totalCost));
+    let allocLabels = [];
+    let allocData = [];
+
+    if (basis === 'board') {
+      const boardMap = new Map();
+      ledgerModel.holdings.forEach(h => {
+        const key = h.isEtf ? 'ETF' : (h.market || '未知');
+        const val = h.marketValue > 0 ? h.marketValue : h.totalCost;
+        boardMap.set(key, (boardMap.get(key) || 0) + val);
+      });
+      allocLabels = Array.from(boardMap.keys());
+      allocData = Array.from(boardMap.values());
+    } else {
+      allocLabels = ledgerModel.holdings.map(h => `${h.name}(${h.code})`);
+      allocData = ledgerModel.holdings.map(h => basis === 'cost' ? h.totalCost : (h.marketValue || h.totalCost));
+    }
 
     chartInstances.alloc = new Chart(document.getElementById('chartAllocation'), {
       type: 'doughnut',
@@ -3181,7 +3203,9 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       }
     });
 
+    // 2. 個股損益排行（類型 + 正反序 + 筆數）
     const metric = document.getElementById('stockPnlMetric')?.value || 'total';
+    const limitVal = document.getElementById('stockPnlLimit')?.value || '15';
     const titleEl = document.getElementById('stockPnlChartTitle');
     if (titleEl) {
       titleEl.textContent = metric === 'realized'
@@ -3191,7 +3215,7 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
           : '🏆 個股損益排行（已實現 ＋ 未實現）';
     }
 
-    const pnlCandidates = ledgerModel.allStocksSummary
+    let pnlCandidates = ledgerModel.allStocksSummary
       .filter(s => {
         if (metric === 'realized') return s.soldShares > 0;
         if (metric === 'unrealized') return s.remainingShares > 0;
@@ -3199,10 +3223,17 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       })
       .map(s => ({
         label: `${s.name}(${s.code})`,
-        val: Math.round(metric === 'realized' ? s.realizedPnl : (metric === 'unrealized' ? s.unrealizedPnl : s.totalPnl))
+        val: Math.round(metric === 'realized' ? s.realizedPnl : (metric === 'unrealized' ? s.unrealizedPnl : s.totalPnl)),
+        realized: Math.round(s.realizedPnl),
+        unrealized: Math.round(s.unrealizedPnl)
       }))
-      .sort((a, b) => stockPnlSortDir === 'desc' ? (b.val - a.val) : (a.val - b.val))
-      .slice(0, 15);
+      .sort((a, b) => stockPnlSortDir === 'desc' ? (b.val - a.val) : (a.val - b.val));
+
+    if (limitVal !== 'all') pnlCandidates = pnlCandidates.slice(0, 15);
+    const pnlBox = document.getElementById('stockPnlChartBox');
+    if (pnlBox) {
+      pnlBox.style.height = limitVal === 'all' && pnlCandidates.length > 12 ? `${Math.max(360, pnlCandidates.length * 28)}px` : '';
+    }
 
     chartInstances.stockPnl = new Chart(document.getElementById('chartStockPnl'), {
       type: 'bar',
@@ -3223,7 +3254,14 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: ctx => `損益：${formatSignedMoney(ctx.raw)}`
+              label(ctx) {
+                const item = pnlCandidates[ctx.dataIndex];
+                if (!item) return '';
+                if (metric === 'total') {
+                  return `總損益 ${formatSignedMoney(item.val)}（已實現 ${formatSignedMoney(item.realized)} / 未實現 ${formatSignedMoney(item.unrealized)}）`;
+                }
+                return `損益：${formatSignedMoney(item.val)}`;
+              }
             }
           }
         },
@@ -3234,7 +3272,11 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       }
     });
 
+    // 3. 投入成本、持股總市值、累計已實現損益與總累積損益走勢（雙軸可切換）
     const series = ledgerModel.equitySeries || [];
+    const btnAxis = document.getElementById('btnEquityAxisMode');
+    if (btnAxis) btnAxis.textContent = equityDualAxis ? '雙軸放大損益' : '同軸金額對比';
+
     chartInstances.equity = new Chart(document.getElementById('chartEquityCurve'), {
       type: 'line',
       data: {
@@ -3244,10 +3286,11 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             label: '持股投入成本水位',
             data: series.map(p => p.cost),
             borderColor: '#0F172A',
-            backgroundColor: 'rgba(15, 23, 42, 0.06)',
+            backgroundColor: 'rgba(15, 23, 42, 0.05)',
             fill: true,
             tension: 0.2,
-            borderWidth: 2
+            borderWidth: 2,
+            yAxisID: 'y'
           },
           {
             label: '持股總市值',
@@ -3256,7 +3299,8 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             backgroundColor: 'rgba(37, 99, 235, 0.08)',
             fill: false,
             tension: 0.2,
-            borderWidth: 2.5
+            borderWidth: 2.5,
+            yAxisID: 'y'
           },
           {
             label: '累計已實現損益',
@@ -3265,7 +3309,19 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             backgroundColor: '#DC2626',
             fill: false,
             tension: 0.2,
-            borderWidth: 2.2
+            borderWidth: 2,
+            yAxisID: equityDualAxis ? 'y1' : 'y'
+          },
+          {
+            label: '總累積損益(含未實現)',
+            data: series.map(p => p.totalPnl),
+            borderColor: '#7C3AED',
+            backgroundColor: '#7C3AED',
+            borderDash: [5, 4],
+            fill: false,
+            tension: 0.2,
+            borderWidth: 2.2,
+            yAxisID: equityDualAxis ? 'y1' : 'y'
           }
         ]
       },
@@ -3273,27 +3329,43 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
         responsive: true,
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } },
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12 } } },
         scales: {
-          y: { ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } } },
+          y: {
+            position: 'left',
+            title: { display: equityDualAxis, text: '資金/市值', font: { size: 10 } },
+            ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } }
+          },
+          y1: {
+            display: equityDualAxis,
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: '累積損益', font: { size: 10 } },
+            ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } }
+          },
           x: { ticks: { font: { size: 10 } } }
         }
       }
     });
 
+    // 4. 每月已實現損益、稅費與累積曲線
     const chron = ledgerModel.enrichedChronological || [];
     const monthStats = new Map();
     chron.forEach(tx => {
       const ym = tx.date.slice(0, 7);
-      if (!monthStats.has(ym)) monthStats.set(ym, { pnl: 0, costs: 0 });
+      if (!monthStats.has(ym)) monthStats.set(ym, { pnl: 0, costs: 0, buyAmt: 0, sellAmt: 0 });
       const st = monthStats.get(ym);
       st.costs += (tx.fee || 0) + (tx.tax || 0);
+      if (tx.side === '買進') st.buyAmt += tx.amount;
+      else st.sellAmt += tx.amount;
       if (tx.realizedPnl !== null) st.pnl += tx.realizedPnl;
     });
 
     const months = Array.from(monthStats.keys()).sort();
     const mPnls = months.map(m => Math.round(monthStats.get(m).pnl));
     const mCosts = months.map(m => Math.round(monthStats.get(m).costs));
+    let runCum = 0;
+    const mCumPnls = mPnls.map(v => { runCum += v; return runCum; });
 
     chartInstances.monthly = new Chart(document.getElementById('chartMonthlyPnl'), {
       type: 'bar',
@@ -3304,12 +3376,75 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             label: '每月已實現損益',
             data: mPnls,
             backgroundColor: mPnls.map(v => v >= 0 ? 'rgba(220, 38, 38, 0.85)' : 'rgba(5, 150, 105, 0.85)'),
-            borderRadius: 6
+            borderRadius: 6,
+            order: 2
           },
           {
             label: '當月手續費＋交易稅',
             data: mCosts,
             backgroundColor: 'rgba(100, 116, 139, 0.45)',
+            borderRadius: 6,
+            order: 3
+          },
+          {
+            type: 'line',
+            label: '累積已實現損益',
+            data: mCumPnls,
+            borderColor: '#0F172A',
+            backgroundColor: '#0F172A',
+            borderWidth: 2,
+            tension: 0.2,
+            order: 1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12 } } },
+        scales: {
+          y: { ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } } },
+          x: { ticks: { font: { size: 10 } } }
+        }
+      }
+    });
+
+    // 5. 波段 vs 當沖 交易績效對比
+    const sells = chron.filter(tx => tx.side === '賣出');
+    const band = { count: 0, wins: 0, pnl: 0, taxFee: 0 };
+    const dt = { count: 0, wins: 0, pnl: 0, taxFee: 0 };
+    sells.forEach(tx => {
+      const target = tx.isDayTrade ? dt : band;
+      target.count += 1;
+      if ((tx.realizedPnl || 0) > 0) target.wins += 1;
+      target.pnl += (tx.realizedPnl || 0);
+      target.taxFee += (tx.fee || 0) + (tx.tax || 0);
+    });
+    const bandWr = band.count > 0 ? (band.wins / band.count * 100).toFixed(0) : '0';
+    const dtWr = dt.count > 0 ? (dt.wins / dt.count * 100).toFixed(0) : '0';
+    const sumEl5 = document.getElementById('strategyCompareSummary');
+    if (sumEl5) {
+      sumEl5.textContent = `波段 ${band.count} 筆(勝率 ${bandWr}%) ｜ 當沖 ${dt.count} 筆(勝率 ${dtWr}%)`;
+    }
+
+    chartInstances.strategy = new Chart(document.getElementById('chartStrategyCompare'), {
+      type: 'bar',
+      data: {
+        labels: ['波段 / 隔日賣出', '⚡ 當沖賣出'],
+        datasets: [
+          {
+            label: '累計已實現損益',
+            data: [Math.round(band.pnl), Math.round(dt.pnl)],
+            backgroundColor: [
+              band.pnl >= 0 ? 'rgba(220, 38, 38, 0.85)' : 'rgba(5, 150, 105, 0.85)',
+              dt.pnl >= 0 ? 'rgba(220, 38, 38, 0.85)' : 'rgba(5, 150, 105, 0.85)'
+            ],
+            borderRadius: 6
+          },
+          {
+            label: '賣出端稅費支出',
+            data: [Math.round(band.taxFee), Math.round(dt.taxFee)],
+            backgroundColor: 'rgba(124, 58, 237, 0.45)',
             borderRadius: 6
           }
         ]
@@ -3319,7 +3454,175 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
         maintainAspectRatio: false,
         plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } },
         scales: {
-          y: { ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } } },
+          y: { ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } } }
+        }
+      }
+    });
+
+    // 6. 單筆賣出報酬率分布與賺賠比
+    const bucketLabels = ['<-10%', '-10%~-5%', '-5%~0%', '0%~+5%', '+5%~+10%', '>+10%'];
+    const bucketCounts = [0, 0, 0, 0, 0, 0];
+    let winSum = 0, winCnt = 0, lossSum = 0, lossCnt = 0;
+
+    sells.forEach(tx => {
+      const r = Number(tx.realizedRoi || 0);
+      if (r < -10) bucketCounts[0]++;
+      else if (r < -5) bucketCounts[1]++;
+      else if (r < 0) bucketCounts[2]++;
+      else if (r < 5) bucketCounts[3]++;
+      else if (r <= 10) bucketCounts[4]++;
+      else bucketCounts[5]++;
+
+      const p = Number(tx.realizedPnl || 0);
+      if (p > 0) { winSum += p; winCnt++; }
+      else if (p < 0) { lossSum += Math.abs(p); lossCnt++; }
+    });
+
+    const avgWin = winCnt > 0 ? Math.round(winSum / winCnt) : 0;
+    const avgLoss = lossCnt > 0 ? Math.round(lossSum / lossCnt) : 0;
+    const payoffText = lossCnt === 0 ? (winCnt > 0 ? '全勝無虧損' : '—') : (avgWin / Math.max(1, avgLoss)).toFixed(2);
+    const sumEl6 = document.getElementById('roiDistSummary');
+    if (sumEl6) {
+      sumEl6.textContent = sells.length > 0
+        ? `平均獲利 $${avgWin.toLocaleString('zh-TW')} vs 平均虧損 $${avgLoss.toLocaleString('zh-TW')} ｜ 賺賠比：${payoffText}`
+        : '尚無已賣出交易資料';
+    }
+
+    chartInstances.roiDist = new Chart(document.getElementById('chartRoiDist'), {
+      type: 'bar',
+      data: {
+        labels: bucketLabels,
+        datasets: [{
+          label: '交易筆數',
+          data: bucketCounts,
+          backgroundColor: bucketCounts.map((_, idx) => idx < 3 ? 'rgba(5, 150, 105, 0.8)' : 'rgba(220, 38, 38, 0.85)'),
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } },
+          x: { ticks: { font: { size: 10 } } }
+        }
+      }
+    });
+
+    // 7. 持有天數 vs 報酬率散佈圖
+    const winPts = [];
+    const lossPts = [];
+    sells.forEach(tx => {
+      const pt = {
+        x: Number(tx.holdingDays || 0),
+        y: Number((tx.realizedRoi || 0).toFixed(2)),
+        label: tx.label,
+        date: tx.date,
+        pnl: Math.round(tx.realizedPnl || 0)
+      };
+      if (pt.pnl >= 0) winPts.push(pt);
+      else lossPts.push(pt);
+    });
+
+    chartInstances.scatter = new Chart(document.getElementById('chartHoldingScatter'), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          {
+            label: '獲利交易',
+            data: winPts,
+            backgroundColor: 'rgba(220, 38, 38, 0.8)',
+            pointRadius: 5.5,
+            pointHoverRadius: 7
+          },
+          {
+            label: '虧損交易',
+            data: lossPts,
+            backgroundColor: 'rgba(5, 150, 105, 0.8)',
+            pointRadius: 5.5,
+            pointHoverRadius: 7
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label(ctx) {
+                const p = ctx.raw;
+                return `${p.label} (${p.date})：持有 ${p.x} 天｜報酬 ${formatSignedPct(p.y)} (${formatSignedMoney(p.pnl)})`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            beginAtZero: true,
+            title: { display: true, text: '持有天數 (0 = 當沖)', font: { size: 10 } },
+            ticks: { precision: 0, maxTicksLimit: 8, font: { size: 10 } }
+          },
+          y: {
+            title: { display: true, text: '報酬率 (%)', font: { size: 10 } },
+            ticks: { callback: v => `${v}%`, font: { size: 10 } }
+          }
+        }
+      }
+    });
+
+    // 8. 每月買賣成交金額與稅費週轉
+    const mBuys = months.map(m => Math.round(monthStats.get(m).buyAmt));
+    const mSells = months.map(m => Math.round(monthStats.get(m).sellAmt));
+    chartInstances.turnover = new Chart(document.getElementById('chartTurnover'), {
+      type: 'bar',
+      data: {
+        labels: months,
+        datasets: [
+          {
+            label: '買進成交額',
+            data: mBuys,
+            backgroundColor: 'rgba(220, 38, 38, 0.72)',
+            borderRadius: 6,
+            yAxisID: 'y'
+          },
+          {
+            label: '賣出成交額',
+            data: mSells,
+            backgroundColor: 'rgba(5, 150, 105, 0.72)',
+            borderRadius: 6,
+            yAxisID: 'y'
+          },
+          {
+            type: 'line',
+            label: '當月稅費成本',
+            data: mCosts,
+            borderColor: '#D97706',
+            backgroundColor: '#D97706',
+            borderWidth: 2.2,
+            yAxisID: 'y1'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 10 }, boxWidth: 12 } } },
+        scales: {
+          y: {
+            beginAtZero: true,
+            position: 'left',
+            ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } }
+          },
+          y1: {
+            beginAtZero: true,
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            ticks: { callback: v => `$${Number(v).toLocaleString('zh-TW')}`, font: { size: 10 } }
+          },
           x: { ticks: { font: { size: 10 } } }
         }
       }
