@@ -194,7 +194,8 @@
       cursor: pointer;
     }
     .sort-btn:hover { color: #0F172A; }
-  </style>
+      .btn-compact { min-height: 24px !important; line-height: 1.2; }
+</style>
 </head>
 <body class="min-h-screen pb-14">
 
@@ -420,9 +421,15 @@
         </div>
 
         <div class="card p-4 col-span-2 lg:col-span-1">
-          <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1">
-            <span>總損益 / 年化 XIRR</span>
-            <span title="考慮每筆買賣資金進出的時間權重年化報酬率（Taigu 指標）" class="cursor-help text-slate-400"><i class="fa-regular fa-circle-question"></i></span>
+          <div class="flex items-center justify-between text-xs font-medium text-slate-500 mb-1 gap-1">
+            <span class="flex items-center gap-1 min-w-0">
+              <span class="truncate">總損益 / 年化 XIRR</span>
+              <span title="「全部」含已實現與持有中市值損益；「已實現」僅計算已賣出交易之損益、XIRR 與稅費" class="cursor-help text-slate-400 shrink-0"><i class="fa-regular fa-circle-question"></i></span>
+            </span>
+            <div class="inline-flex rounded-lg bg-slate-100 p-0.5 shrink-0" role="group" aria-label="總損益統計模式">
+              <button type="button" id="btnTotalPnlAll" onclick="setTotalPnlMode('all')" class="btn-compact px-1.5 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer bg-slate-900 text-white">全部</button>
+              <button type="button" id="btnTotalPnlRealized" onclick="setTotalPnlMode('realized')" class="btn-compact px-1.5 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">已實現</button>
+            </div>
           </div>
           <p id="kpiTotalPnl" class="text-xl sm:text-2xl font-bold num">$0</p>
           <div class="flex items-center justify-between gap-2 mt-1">
@@ -430,7 +437,9 @@
             <span id="kpiTotalFees" class="text-[11px] text-slate-400 num">稅費 $0</span>
           </div>
         </div>
-      </div>
+      
+
+  </div>
 
       <!-- 目前仍持有股票統整區 -->
       <div class="card overflow-hidden">
@@ -1052,6 +1061,7 @@
   let closedSortState = { key: 'realizedPnl', dir: 'desc' };
   let stockPnlSortDir = 'desc';
   let layoutModePref = localStorage.getItem('stockLayoutModePref') || 'auto';
+  let totalPnlMode = 'all';
 
   let chartInstances = {};
   let chartLibPromise = null;
@@ -1555,6 +1565,7 @@
           code,
           name,
           lots: [],
+          avgBuys: [],
           avgShares: 0,
           avgTotalCost: 0,
           inRangeSoldShares: 0,
@@ -1573,6 +1584,9 @@
 
     const enrichedInRange = [];
     const cashFlowsInRange = [];
+    const realizedXirrFlows = [];
+    let realizedFeesAndTaxes = 0;
+
     const datePointMap = new Map();
     const lastPriceByCode = {};
 
@@ -1625,8 +1639,10 @@
           shares: tx.shares,
           remaining: tx.shares,
           totalCost,
-          unitCost: totalCost / tx.shares
+          unitCost: totalCost / tx.shares,
+          unitFee: fee / tx.shares
         });
+        st.avgBuys.push({ date: tx.date, cost: totalCost, fee });
         st.avgShares += tx.shares;
         st.avgTotalCost += totalCost;
 
@@ -1669,15 +1685,37 @@
         const netProceeds = amount - fee - tax;
 
         let matchedCost = 0;
+        let matchedBuyFee = 0;
+        let matchedSharesCount = 0;
+        const matchedBuyFlows = [];
         let warning = '';
+
         if (appSettings.costMethod === 'avg') {
           if (st.avgShares >= tx.shares && st.avgShares > 0) {
-            const avgUnit = st.avgTotalCost / st.avgShares;
-            matchedCost = avgUnit * tx.shares;
+            const ratio = Math.min(1, tx.shares / st.avgShares);
+            st.avgBuys.forEach(b => {
+              if (b.cost <= 0) return;
+              const takeCost = b.cost * ratio;
+              const takeFee = b.fee * ratio;
+              b.cost -= takeCost;
+              b.fee -= takeFee;
+              matchedCost += takeCost;
+              matchedBuyFee += takeFee;
+              matchedBuyFlows.push({ date: b.date, amount: -takeCost });
+            });
+            matchedSharesCount = tx.shares;
             st.avgShares -= tx.shares;
             st.avgTotalCost = Math.max(0, st.avgTotalCost - matchedCost);
           } else {
-            matchedCost = st.avgTotalCost;
+            st.avgBuys.forEach(b => {
+              if (b.cost <= 0) return;
+              matchedCost += b.cost;
+              matchedBuyFee += b.fee;
+              matchedBuyFlows.push({ date: b.date, amount: -b.cost });
+              b.cost = 0;
+              b.fee = 0;
+            });
+            matchedSharesCount = st.avgShares;
             warning = '賣出股數超過現有庫存';
             st.avgShares = 0;
             st.avgTotalCost = 0;
@@ -1690,7 +1728,11 @@
               const lot = st.lots[i];
               if (lot.date !== tx.date || lot.remaining <= 0) continue;
               const take = Math.min(lot.remaining, dtNeed);
-              matchedCost += take * lot.unitCost;
+              const takeCost = take * lot.unitCost;
+              matchedCost += takeCost;
+              matchedBuyFee += take * lot.unitFee;
+              matchedSharesCount += take;
+              matchedBuyFlows.push({ date: lot.date, amount: -takeCost });
               lot.remaining -= take;
               dtNeed -= take;
               sharesToMatch -= take;
@@ -1700,7 +1742,11 @@
             const lot = st.lots[i];
             if (lot.remaining <= 0) continue;
             const take = Math.min(lot.remaining, sharesToMatch);
-            matchedCost += take * lot.unitCost;
+            const takeCost = take * lot.unitCost;
+            matchedCost += takeCost;
+            matchedBuyFee += take * lot.unitFee;
+            matchedSharesCount += take;
+            matchedBuyFlows.push({ date: lot.date, amount: -takeCost });
             lot.remaining -= take;
             sharesToMatch -= take;
           }
@@ -1723,6 +1769,15 @@
           if (realizedPnl > 0) st.inRangeWinTrades += 1;
           if (dtShares > 0) st.inRangeHasDayTrade = true;
           runningInRangeRealized += realizedPnl;
+
+          realizedFeesAndTaxes += fee + tax + Math.round(matchedBuyFee);
+          if (matchedSharesCount > 0) {
+            matchedBuyFlows.forEach(f => realizedXirrFlows.push(f));
+            const matchedSellCash = matchedSharesCount === tx.shares
+              ? netProceeds
+              : netProceeds * (matchedSharesCount / tx.shares);
+            realizedXirrFlows.push({ date: tx.date, amount: matchedSellCash });
+          }
 
           cashFlowsInRange.push({ date: tx.date, amount: netProceeds });
           enrichedInRange.push({
@@ -1907,6 +1962,7 @@
       xirrFlows.push({ date: todayStr, amount: effectiveEndValue });
     }
     const xirrResult = calculateXIRR(xirrFlows);
+    const realizedXirrResult = calculateXIRR(realizedXirrFlows);
 
     const totalPnl = totalRealizedPnl + totalUnrealizedPnl;
     const totalHoldingShares = holdings.reduce((s, h) => s + h.shares, 0);
@@ -1931,8 +1987,10 @@
         totalSellCount,
         totalFeesAll,
         totalTaxesAll,
+        realizedFeesAndTaxes,
         hasAllPrices,
-        xirrResult
+        xirrResult,
+        realizedXirrResult
       }
     };
   }
@@ -2010,6 +2068,11 @@
     return `${prefix}${val.toFixed(2)}%`;
   }
 
+  function setTotalPnlMode(mode) {
+    totalPnlMode = mode === 'realized' ? 'realized' : 'all';
+    renderOverviewKpis();
+  }
+
   function renderOverviewKpis() {
     const s = ledgerModel.summary;
     const mvEl = document.getElementById('kpiMarketValue');
@@ -2047,12 +2110,21 @@
       ? `勝率 ${s.winRate.toFixed(0)}% · ${s.totalSellCount} 筆賣出`
       : '尚無賣出紀錄';
 
+    const btnAll = document.getElementById('btnTotalPnlAll');
+    const btnRe = document.getElementById('btnTotalPnlRealized');
+    const isRealizedOnly = totalPnlMode === 'realized';
+    if (btnAll && btnRe) {
+      btnAll.className = `btn-compact px-1.5 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer ${!isRealizedOnly ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`;
+      btnRe.className = `btn-compact px-1.5 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer ${isRealizedOnly ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`;
+    }
+
+    const displayPnlVal = isRealizedOnly ? s.totalRealizedPnl : s.totalPnl;
     const totEl = document.getElementById('kpiTotalPnl');
-    totEl.textContent = formatSignedMoney(s.totalPnl);
-    totEl.className = `text-xl sm:text-2xl font-bold num ${pnlColorClass(s.totalPnl)}`;
+    totEl.textContent = formatSignedMoney(displayPnlVal);
+    totEl.className = `text-xl sm:text-2xl font-bold num ${pnlColorClass(displayPnlVal)}`;
 
     const xirrEl = document.getElementById('kpiXirr');
-    const xr = s.xirrResult;
+    const xr = isRealizedOnly ? s.realizedXirrResult : s.xirrResult;
     if (xr?.status === 'ok') {
       xirrEl.textContent = `XIRR: ${formatSignedPct(xr.rate)}`;
       xirrEl.className = `text-xs font-bold num ${pnlColorClass(xr.rate)}`;
@@ -2067,7 +2139,8 @@
       xirrEl.className = 'text-xs text-slate-400';
     }
 
-    document.getElementById('kpiTotalFees').textContent = `稅費 $${(s.totalFeesAll + s.totalTaxesAll).toLocaleString('zh-TW')}`;
+    const feesVal = isRealizedOnly ? Math.round(s.realizedFeesAndTaxes || 0) : (s.totalFeesAll + s.totalTaxesAll);
+    document.getElementById('kpiTotalFees').textContent = `${isRealizedOnly ? '已實現稅費' : '稅費'} $${feesVal.toLocaleString('zh-TW')}`;
   }
 
   function toggleNetUnrealized() {
