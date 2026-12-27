@@ -195,7 +195,36 @@
     }
     .sort-btn:hover { color: #0F172A; }
       .btn-compact { min-height: 24px !important; line-height: 1.2; }
-</style>
+    /* ===== v3 Floating Back-To-Top Button ===== */
+    #btnBackToTop {
+      position: fixed;
+      right: 1.25rem;
+      bottom: 1.5rem;
+      z-index: 44;
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      background: #0F172A;
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.6;
+      transition: opacity 180ms ease, transform 160ms ease;
+      cursor: pointer;
+    }
+    #btnBackToTop:hover,
+    #btnBackToTop:active {
+      opacity: 0.96;
+      transform: translateY(-2px);
+    }
+    body.mode-mobile #btnBackToTop {
+      right: 0.85rem;
+      bottom: calc(5.2rem + env(safe-area-inset-bottom));
+    }
+  </style>
 </head>
 <body class="min-h-screen pb-14">
 
@@ -449,18 +478,23 @@
               📦 目前持有庫存明細
             </h2>
             <p class="text-xs text-slate-500 mt-0.5">
-              成本已自動計入買進手續費；未實現損益預設扣除預估賣出手續費與證交稅。點選現價可手動試算目標價。
+              成本已自動計入買進手續費；點選現價可手動試算目標價。比重拆分為「市值」與「投入本金」兩種視角。
             </p>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="quickGoTrade('買進')" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition cursor-pointer">
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div class="relative flex-1 sm:w-52">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input id="holdingsSearchInput" type="text" oninput="renderHoldingsTable()" placeholder="搜尋股名或代號…"
+                class="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-slate-900" />
+            </div>
+            <button type="button" onclick="quickGoTrade('買進')" class="shrink-0 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition cursor-pointer">
               + 記一筆買賣
             </button>
           </div>
         </div>
 
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[780px] mobile-card-table">
+          <table class="w-full text-left border-collapse min-w-[900px] mobile-card-table">
             <thead>
               <tr class="bg-slate-50 text-slate-500 text-xs font-semibold border-b border-slate-200">
                 <th class="py-3 px-4 text-center">快速記帳</th>
@@ -471,7 +505,8 @@
                 <th class="py-3 px-3 text-right">目前現價</th>
                 <th class="py-3 px-3 text-right">目前市值</th>
                 <th class="py-3 px-3 text-right">未實現損益 / 報酬率</th>
-                <th class="py-3 px-3 text-right">比重</th>
+                <th class="py-3 px-3 text-right">投資比重(市值)</th>
+                <th class="py-3 px-3 text-right">投資比重(投入本金)</th>
               </tr>
             </thead>
             <tbody id="holdingsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
@@ -479,7 +514,8 @@
         </div>
       </div>
 
-      <!-- 已結清標的損益總結 -->
+
+  <!-- 已結清標的損益總結 -->
       <div class="card overflow-hidden">
         <div class="px-4 sm:px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -740,25 +776,28 @@
     <!-- ===================================== -->
     <section id="panel-analytics" class="tab-panel hidden space-y-5">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- 圖 1：持股配置比重（新增市場別維度） -->
         <div class="card p-5">
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h3 class="text-base font-bold text-slate-900">🥧 目前持股配置比重</h3>
-              <p class="text-xs text-slate-500">了解資金集中在哪些標的</p>
+              <p class="text-xs text-slate-500">檢視資金集中在哪些個股或市場板塊</p>
             </div>
             <select id="allocBasis" onchange="renderAnalyticsCharts()" class="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white">
               <option value="market">依目前市值</option>
-              <option value="cost">依投入成本</option>
+              <option value="cost">依投入本金</option>
+              <option value="board">依市場別（上市/上櫃/興櫃/ETF）</option>
             </select>
           </div>
           <div class="chart-box"><canvas id="chartAllocation"></canvas></div>
         </div>
 
+        <!-- 圖 2：個股損益排行（支援數量與類型切換） -->
         <div class="card p-5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
               <h3 id="stockPnlChartTitle" class="text-base font-bold text-slate-900">🏆 個股損益排行（已實現 ＋ 未實現）</h3>
-              <p class="text-xs text-slate-500">篩選損益類型並切換獲利或虧損排行</p>
+              <p class="text-xs text-slate-500">篩選損益類型、排序方向與顯示筆數</p>
             </div>
             <div class="flex items-center gap-1.5 flex-wrap">
               <select id="stockPnlMetric" onchange="renderAnalyticsCharts()" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white">
@@ -766,36 +805,83 @@
                 <option value="realized">僅已實現損益</option>
                 <option value="unrealized">僅未實現損益</option>
               </select>
+              <select id="stockPnlLimit" onchange="renderAnalyticsCharts()" class="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white">
+                <option value="15">前 15 檔</option>
+                <option value="all">全部標的</option>
+              </select>
               <button type="button" id="btnStockPnlSort" onclick="toggleStockPnlSort()"
-                class="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+                class="btn-compact text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
                 獲利最多優先 ↓
               </button>
             </div>
           </div>
-          <div class="chart-box"><canvas id="chartStockPnl"></canvas></div>
+          <div id="stockPnlChartBox" class="chart-box"><canvas id="chartStockPnl"></canvas></div>
         </div>
 
+        <!-- 圖 3：投入成本、持股總市值、累計已實現與總累積損益走勢 -->
         <div class="card p-5">
-          <div class="mb-3">
-            <h3 class="text-base font-bold text-slate-900">📈 投入成本、持股總市值與累積已實現損益走勢</h3>
-            <p class="text-xs text-slate-500">追蹤持股投入資金水位、總市值（依當日成交價／最新現價）與累積已實現獲利曲線</p>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">📈 投入成本、持股總市值與累積損益走勢</h3>
+              <p class="text-xs text-slate-500">新增「總累積損益(已實現＋未實現)」趨勢線，並支援雙軸放大檢視</p>
+            </div>
+            <button type="button" id="btnEquityAxisMode" onclick="toggleEquityAxisMode()"
+              class="btn-compact text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+              雙軸放大損益
+            </button>
           </div>
           <div class="chart-box"><canvas id="chartEquityCurve"></canvas></div>
         </div>
 
-
-
-  <div class="card p-5">
+        <!-- 圖 4：每月已實現損益、稅費與累積趨勢 -->
+        <div class="card p-5">
           <div class="mb-3">
-            <h3 class="text-base font-bold text-slate-900">📅 每月已實現損益與交易稅費</h3>
-            <p class="text-xs text-slate-500">檢視各月份獲利表現與手續費、證交稅成本</p>
+            <h3 class="text-base font-bold text-slate-900">📅 每月已實現損益、稅費與累積獲利曲線</h3>
+            <p class="text-xs text-slate-500">掌握各月獲利爆發力、累積損益趨勢及交易稅費支出</p>
           </div>
           <div class="chart-box"><canvas id="chartMonthlyPnl"></canvas></div>
+        </div>
+
+        <!-- 圖 5（新增）：波段 vs 當沖 交易績效對比 -->
+        <div class="card p-5">
+          <div class="mb-3">
+            <h3 class="text-base font-bold text-slate-900">⚡ 波段 vs 當沖 交易績效對比</h3>
+            <p id="strategyCompareSummary" class="text-xs text-slate-500">比較一般波段賣出與同日當沖的損益與勝率表現</p>
+          </div>
+          <div class="chart-box"><canvas id="chartStrategyCompare"></canvas></div>
+        </div>
+
+        <!-- 圖 6（新增）：單筆賣出報酬率分布與賺賠比 -->
+        <div class="card p-5">
+          <div class="mb-3">
+            <h3 class="text-base font-bold text-slate-900">🎯 單筆賣出報酬率分布與賺賠比</h3>
+            <p id="roiDistSummary" class="text-xs text-slate-500">檢視交易是否符合「大賺小賠」的紀律分布</p>
+          </div>
+          <div class="chart-box"><canvas id="chartRoiDist"></canvas></div>
+        </div>
+
+        <!-- 圖 7（新增）：持有天數 vs 報酬率散佈圖 -->
+        <div class="card p-5">
+          <div class="mb-3">
+            <h3 class="text-base font-bold text-slate-900">⏱️ 持有天數 vs 單筆報酬率分析</h3>
+            <p class="text-xs text-slate-500">觀察當沖(0天)、短線波段與中長期持股的報酬率落點（滑鼠/點擊可看標的）</p>
+          </div>
+          <div class="chart-box"><canvas id="chartHoldingScatter"></canvas></div>
+        </div>
+
+        <!-- 圖 8（新增）：每月買賣成交金額與稅費侵蝕 -->
+        <div class="card p-5">
+          <div class="mb-3">
+            <h3 class="text-base font-bold text-slate-900">🔄 每月買賣成交金額與週轉稅費</h3>
+            <p class="text-xs text-slate-500">追蹤每月資金進出規模與交易成本比率，避免過度頻繁換股</p>
+          </div>
+          <div class="chart-box"><canvas id="chartTurnover"></canvas></div>
         </div>
       </div>
     </section>
 
-    <!-- ===================================== -->
+
+  <!-- ===================================== -->
     <!-- 分頁 4：股票代碼維護區                -->
     <!-- ===================================== -->
     <section id="panel-stocks" class="tab-panel hidden space-y-5">
@@ -1005,6 +1091,11 @@
     </div>
   </div>
 
+  <!-- 右下角回到最頂端浮動按鈕（預設透明度 60%） -->
+  <button type="button" id="btnBackToTop" onclick="scrollToPageTop()" aria-label="回到最頂端" title="回到最頂端">
+    <i class="fa-solid fa-arrow-up"></i>
+  </button>
+
 <script>
   // ==========================================================
   // 1. 部署設定：請將此處替換為您部署的 Google Apps Script Web App 網址
@@ -1062,6 +1153,8 @@
   let stockPnlSortDir = 'desc';
   let layoutModePref = localStorage.getItem('stockLayoutModePref') || 'auto';
   let totalPnlMode = 'all';
+  let tabScrollPositions = { overview: 0, trade: 0, analytics: 0, stocks: 0, settings: 0 };
+  let equityDualAxis = true;
 
   let chartInstances = {};
   let chartLibPromise = null;
@@ -1621,6 +1714,13 @@
       return { cost: Math.round(rangeCost), mv: Math.round(rangeMv) };
     };
 
+    const diffDays = (d1, d2) => {
+      const t1 = new Date(d1 + 'T00:00:00').getTime();
+      const t2 = new Date(d2 + 'T00:00:00').getTime();
+      if (isNaN(t1) || isNaN(t2)) return 0;
+      return Math.max(0, Math.round((t2 - t1) / 86400000));
+    };
+
     let runningInRangeRealized = 0;
 
     sorted.forEach(tx => {
@@ -1656,6 +1756,7 @@
             netCash: -totalCost,
             isDayTrade: false,
             dayTradeShares: 0,
+            holdingDays: null,
             realizedPnl: null,
             realizedRoi: null,
             warning: ''
@@ -1687,6 +1788,7 @@
         let matchedCost = 0;
         let matchedBuyFee = 0;
         let matchedSharesCount = 0;
+        let weightedDaysSum = 0;
         const matchedBuyFlows = [];
         let warning = '';
 
@@ -1701,6 +1803,7 @@
               b.fee -= takeFee;
               matchedCost += takeCost;
               matchedBuyFee += takeFee;
+              weightedDaysSum += takeCost * diffDays(b.date, tx.date);
               matchedBuyFlows.push({ date: b.date, amount: -takeCost });
             });
             matchedSharesCount = tx.shares;
@@ -1711,6 +1814,7 @@
               if (b.cost <= 0) return;
               matchedCost += b.cost;
               matchedBuyFee += b.fee;
+              weightedDaysSum += b.cost * diffDays(b.date, tx.date);
               matchedBuyFlows.push({ date: b.date, amount: -b.cost });
               b.cost = 0;
               b.fee = 0;
@@ -1732,6 +1836,7 @@
               matchedCost += takeCost;
               matchedBuyFee += take * lot.unitFee;
               matchedSharesCount += take;
+              weightedDaysSum += take * diffDays(lot.date, tx.date);
               matchedBuyFlows.push({ date: lot.date, amount: -takeCost });
               lot.remaining -= take;
               dtNeed -= take;
@@ -1746,6 +1851,7 @@
             matchedCost += takeCost;
             matchedBuyFee += take * lot.unitFee;
             matchedSharesCount += take;
+            weightedDaysSum += take * diffDays(lot.date, tx.date);
             matchedBuyFlows.push({ date: lot.date, amount: -takeCost });
             lot.remaining -= take;
             sharesToMatch -= take;
@@ -1754,6 +1860,10 @@
             warning = `尚有 ${sharesToMatch.toLocaleString('zh-TW')} 股無對應買進紀錄`;
           }
         }
+
+        const avgHoldDays = appSettings.costMethod === 'avg'
+          ? (matchedCost > 0 ? Math.round(weightedDaysSum / matchedCost) : 0)
+          : (matchedSharesCount > 0 ? Math.round(weightedDaysSum / matchedSharesCount) : 0);
 
         const roundedCost = Math.round(matchedCost);
         const realizedPnl = netProceeds - roundedCost;
@@ -1789,6 +1899,7 @@
             isDayTrade: dtShares > 0,
             isPartialDayTrade: dtShares > 0 && normalShares > 0,
             dayTradeShares: dtShares,
+            holdingDays: avgHoldDays,
             matchedCost: roundedCost,
             realizedPnl,
             realizedRoi,
@@ -1799,11 +1910,13 @@
 
       if (txIsInRange) {
         const snap = calcSnapshotTotals();
+        const cumRealized = Math.round(runningInRangeRealized);
         datePointMap.set(tx.date, {
           date: tx.date,
           cost: snap.cost,
           marketValue: snap.mv,
-          realized: Math.round(runningInRangeRealized)
+          realized: cumRealized,
+          totalPnl: cumRealized + (snap.mv - snap.cost)
         });
       }
     });
@@ -1896,7 +2009,8 @@
           displayPnl: currentPrice > 0 ? displayPnl : 0,
           displayRoi,
           realizedPnl: st.inRangeRealizedPnl,
-          weight: 0
+          weightMarket: null,
+          weightCost: 0
         });
 
         totalHoldingCost += remCost;
@@ -1935,10 +2049,10 @@
       }
     });
 
-    const denom = totalMarketValue > 0 ? totalMarketValue : totalHoldingCost;
+    // 分別計算「投資比重(市值)」與「投資比重(投入本金)」
     holdings.forEach(h => {
-      const val = totalMarketValue > 0 ? (h.marketValue || h.totalCost) : h.totalCost;
-      h.weight = denom > 0 ? (val / denom * 100) : 0;
+      h.weightCost = totalHoldingCost > 0 ? (h.totalCost / totalHoldingCost * 100) : 0;
+      h.weightMarket = (h.currentPrice > 0 && totalMarketValue > 0) ? (h.marketValue / totalMarketValue * 100) : null;
     });
     holdings.sort((a, b) => (b.marketValue || b.totalCost) - (a.marketValue || a.totalCost));
     allStocksSummary.sort((a, b) => b.totalPnl - a.totalPnl);
@@ -1952,7 +2066,8 @@
         date: '今日(現價)',
         cost: Math.round(totalHoldingCost),
         marketValue: Math.round(liveMv),
-        realized: Math.round(totalRealizedPnl)
+        realized: Math.round(totalRealizedPnl),
+        totalPnl: Math.round(totalRealizedPnl + totalUnrealizedPnl)
       });
     }
 
@@ -2150,9 +2265,14 @@
 
   function renderHoldingsTable() {
     const tbody = document.getElementById('holdingsTableBody');
-    const list = ledgerModel.holdings;
+    const q = (document.getElementById('holdingsSearchInput')?.value || '').trim().toLowerCase();
+    const list = ledgerModel.holdings.filter(h => {
+      if (!q) return true;
+      return `${h.name} ${h.code}`.toLowerCase().includes(q);
+    });
+
     if (list.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="9" class="text-center py-10 text-slate-400">目前此條件下沒有持有中的股票（若已全部賣出，請見下方歷史戰績）</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="text-center py-10 text-slate-400">查無符合條件的持有庫存（若已全部賣出，請見下方歷史戰績）</td></tr>';
       return;
     }
 
@@ -2167,6 +2287,18 @@
         ? `<div class="font-bold num ${pnlColorClass(h.displayPnl)}">${formatSignedMoney(h.displayPnl)}</div>
            <div class="text-xs font-semibold num ${pnlColorClass(h.displayPnl)}">${formatSignedPct(h.displayRoi)}</div>`
         : `<span class="text-xs text-slate-400">—</span>`;
+
+      const mvWeightHtml = h.weightMarket !== null
+        ? `<div class="text-xs font-semibold num text-blue-700">${h.weightMarket.toFixed(1)}%</div>
+           <div class="w-16 ml-auto bg-slate-100 h-1.5 rounded-full overflow-hidden mt-1">
+             <div class="bg-blue-600 h-full" style="width:${Math.min(100, h.weightMarket).toFixed(1)}%"></div>
+           </div>`
+        : '<span class="text-xs text-slate-400">—</span>';
+
+      const costWeightHtml = `<div class="text-xs font-semibold num text-slate-700">${h.weightCost.toFixed(1)}%</div>
+         <div class="w-16 ml-auto bg-slate-100 h-1.5 rounded-full overflow-hidden mt-1">
+           <div class="bg-slate-800 h-full" style="width:${Math.min(100, h.weightCost).toFixed(1)}%"></div>
+         </div>`;
 
       return `
         <tr class="hover:bg-slate-50/80 transition">
@@ -2194,12 +2326,8 @@
           </td>
           <td data-label="目前市值" class="py-3.5 px-3 text-right num font-bold text-slate-900">${h.currentPrice > 0 ? `$${h.marketValue.toLocaleString('zh-TW')}` : '—'}</td>
           <td data-label="未實現損益 / 報酬率" class="py-3.5 px-3 text-right">${pnlHtml}</td>
-          <td data-label="持股比重" class="py-3.5 px-3 text-right">
-            <div class="text-xs font-semibold num text-slate-700">${h.weight.toFixed(1)}%</div>
-            <div class="w-16 ml-auto bg-slate-100 h-1.5 rounded-full overflow-hidden mt-1">
-              <div class="bg-slate-800 h-full" style="width:${Math.min(100, h.weight).toFixed(1)}%"></div>
-            </div>
-          </td>
+          <td data-label="投資比重(市值)" class="py-3.5 px-3 text-right">${mvWeightHtml}</td>
+          <td data-label="投資比重(投入本金)" class="py-3.5 px-3 text-right">${costWeightHtml}</td>
         </tr>`;
     }).join('');
   }
@@ -2664,7 +2792,7 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
     const tx = ledgerModel.enrichedTx[txIdx];
     if (!tx) return;
     editingTx = tx;
-    switchTab('trade');
+    switchTab('trade', true);
     document.getElementById('tradeDate').value = tx.date;
     setTradeSide(tx.side);
     const found = stockMasterList.find(s => s.code === tx.code) || { code: tx.code, name: tx.name, market: '未知', isEtf: isStockEtf(tx.code) };
@@ -2716,12 +2844,12 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
   }
 
   function quickGoTrade(side) {
-    switchTab('trade');
+    switchTab('trade', true);
     setTradeSide(side);
   }
 
   function quickTradeStock(code, side) {
-    switchTab('trade');
+    switchTab('trade', true);
     setTradeSide(side);
     selectStockFromDropdown(code);
     if (side === '賣出') {
@@ -3373,8 +3501,20 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
   // ==========================================================
   // 13. UI 輔助工具與生命週期
   // ==========================================================
-  function switchTab(tab) {
+  function scrollToPageTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    tabScrollPositions[activeTab] = 0;
+  }
+
+  function switchTab(tab, resetScroll = false) {
+    const curScroll = window.scrollY || window.pageYOffset || 0;
+    if (tab === activeTab && !resetScroll) {
+      scrollToPageTop();
+      return;
+    }
+    tabScrollPositions[activeTab] = curScroll;
     activeTab = tab;
+
     document.querySelectorAll('.nav-tab[data-tab]').forEach(btn => {
       const isAct = btn.dataset.tab === tab;
       btn.classList.toggle('active', isAct);
@@ -3383,6 +3523,11 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
     document.querySelectorAll('.tab-panel').forEach(p => {
       p.classList.toggle('hidden', p.id !== `panel-${tab}`);
     });
+
+    const targetY = resetScroll ? 0 : (tabScrollPositions[tab] || 0);
+    if (resetScroll) tabScrollPositions[tab] = 0;
+    window.scrollTo(0, targetY);
+
     if (tab === 'analytics') {
       window.requestAnimationFrame(renderAnalyticsCharts);
     } else {
