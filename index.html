@@ -363,6 +363,11 @@
             <i id="quoteSpinIcon" class="fa-solid fa-chart-line text-blue-600"></i>
             <span>更新股價</span>
           </button>
+          <button type="button" id="btnSyncHistory" onclick="syncAllHistoryPrices(true)" title="補齊所有持倉與 0050 之歷史日收盤價至 Google 試算表"
+            class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer">
+            <i id="histSpinIcon" class="fa-solid fa-clock-rotate-left text-indigo-600"></i>
+            <span>補齊歷史股價</span>
+          </button>
           <button type="button" id="btnCloudSync" onclick="syncAllFromCloud()"
             class="px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer">
             <i id="syncSpinIcon" class="fa-solid fa-arrows-rotate text-slate-600"></i>
@@ -776,6 +781,31 @@
     <!-- ===================================== -->
     <section id="panel-analytics" class="tab-panel hidden space-y-5">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- 旗艦對比圖：時間加權報酬 TWR vs 0050 含息還原報酬 -->
+        <div class="card p-5 lg:col-span-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">🆚 投資組合時間加權報酬 (TWR) vs 0050 含息報酬</h3>
+              <p id="twrCompareSummary" class="text-xs text-slate-500 mt-0.5">採金融機構每日淨值連乘計算（消除波段獲利再投入或空手觀望失真），對比 0050 含息還原總報酬</p>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button type="button" id="btnTwrRangeMode" onclick="toggleTwrRangeMode()"
+                class="btn-compact text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">
+                區間歸零 (0%起跳)
+              </button>
+              <button type="button" onclick="syncAllHistoryPrices(true)"
+                class="btn-compact text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer">
+                🔄 補齊歷史股價
+              </button>
+            </div>
+          </div>
+          <div id="twrEmptyNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-800 mb-3 flex flex-wrap items-center justify-between gap-2">
+            <span>尚未從試算表「歷史股價」分頁取得 0050 與持股歷史日收盤價，請點擊右側按鈕自動抓取補齊。</span>
+            <button type="button" onclick="syncAllHistoryPrices(true)" class="btn-compact px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer">立即抓取歷史股價</button>
+          </div>
+          <div class="chart-box"><canvas id="chartTwrBenchmark"></canvas></div>
+        </div>
+
         <!-- 圖 1：持股配置比重（新增市場別維度） -->
         <div class="card p-5">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -1155,6 +1185,11 @@
   let totalPnlMode = 'all';
   let tabScrollPositions = { overview: 0, trade: 0, analytics: 0, stocks: 0, settings: 0 };
   let equityDualAxis = true;
+  let historyPricesRaw = [];
+  let stockHistoryMap = {};
+  let bench0050Map = {};
+  let twrResetOnRange = true;
+  let isHistorySyncing = false;
 
   let chartInstances = {};
   let chartLibPromise = null;
@@ -1455,8 +1490,10 @@
     rawTransactions = Array.isArray(data.transactions) ? data.transactions.map(normalizeTx) : [];
     stockMasterList = Array.isArray(data.stocks) ? data.stocks.map(normalizeStock) : [];
     appSettings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+    if (Array.isArray(data.historyPrices)) {
+      buildHistoryMaps(data.historyPrices);
+    }
 
-    // 合併交易中出現但未在清單的標的
     const mapByCode = new Map(stockMasterList.map(s => [s.code, s]));
     rawTransactions.forEach(tx => {
       if (tx.code && !mapByCode.has(tx.code)) {
@@ -1468,7 +1505,7 @@
     stockMasterList.sort((a, b) => a.code.localeCompare(b.code));
 
     try {
-      localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ rawTransactions, stockMasterList, appSettings }));
+      localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ rawTransactions, stockMasterList, appSettings, historyPrices: historyPricesRaw }));
     } catch (_) {}
 
     if (!isDemoMode) {
@@ -1480,6 +1517,10 @@
     populateLedgerYearFilter();
     populateGlobalRangeYearOptions();
     recomputeAndRenderAll();
+
+    if (!isDemoMode && !data._skipAutoHistory) {
+      setTimeout(() => checkAndSyncHistoryPrices(false), 350);
+    }
   }
 
   async function syncAllFromCloud() {
@@ -2049,7 +2090,6 @@
       }
     });
 
-    // 分別計算「投資比重(市值)」與「投資比重(投入本金)」
     holdings.forEach(h => {
       h.weightCost = totalHoldingCost > 0 ? (h.totalCost / totalHoldingCost * 100) : 0;
       h.weightMarket = (h.currentPrice > 0 && totalMarketValue > 0) ? (h.marketValue / totalMarketValue * 100) : null;
@@ -2057,18 +2097,295 @@
     holdings.sort((a, b) => (b.marketValue || b.totalCost) - (a.marketValue || a.totalCost));
     allStocksSummary.sort((a, b) => b.totalPnl - a.totalPnl);
 
-    const equitySeries = Array.from(datePointMap.values());
+    // ===== 建立逐日真實市值走勢 & 每日時間加權報酬 (TWR vs 0050) =====
     const todayStr = getLocalDateStr();
     const todayYm = todayStr.slice(0, 7);
-    if (holdings.length > 0 && (!endYm || endYm >= todayYm)) {
-      const liveMv = holdings.reduce((s, h) => s + (h.currentPrice > 0 ? h.marketValue : h.totalCost), 0);
-      equitySeries.push({
-        date: '今日(現價)',
-        cost: Math.round(totalHoldingCost),
-        marketValue: Math.round(liveMv),
-        realized: Math.round(totalRealizedPnl),
-        totalPnl: Math.round(totalRealizedPnl + totalUnrealizedPnl)
+
+    let equitySeries = [];
+    let twrSeries = [];
+    let twrStats = null;
+
+    const benchDates = Object.keys(bench0050Map).sort();
+    if (sorted.length > 0 && benchDates.length > 0) {
+      const firstTxDate = sorted[0].date;
+      const lastAllowedDate = endYm ? `${endYm}-31` : todayStr;
+      const simDateSet = new Set();
+      benchDates.forEach(d => {
+        if (d >= firstTxDate && d <= lastAllowedDate) simDateSet.add(d);
       });
+      sorted.forEach(tx => {
+        if (tx.date <= lastAllowedDate) simDateSet.add(tx.date);
+      });
+      const simDates = Array.from(simDateSet).sort();
+
+      // 找出基準前一日之 0050 還原價，讓首日報酬率能精準從 0% 起算
+      let prev0050Adj = 0;
+      for (let i = 0; i < benchDates.length; i++) {
+        if (benchDates[i] < firstTxDate) prev0050Adj = bench0050Map[benchDates[i]].adjClose;
+        else break;
+      }
+
+      const simStates = {};
+      const txByDate = new Map();
+      sorted.forEach(tx => {
+        if (!txByDate.has(tx.date)) txByDate.set(tx.date, []);
+        txByDate.get(tx.date).push(tx);
+      });
+
+      const dayBuyMap = { ...dayBuyTotals };
+      const latestHistClose = {};
+      const latestTradePx = {};
+
+      let prevFullMv = 0;
+      let cumNav = 1.0;
+      let cumRealizedAll = 0;
+      let cumRealizedInRange = 0;
+
+      // 用於區間歸零之起點基準
+      let baseNavBeforeRange = null;
+      let base0050BeforeRange = prev0050Adj || null;
+      let firstNavAll = null;
+      let first0050All = prev0050Adj || null;
+      let lastKnown0050Adj = prev0050Adj;
+      let lastKnown0050Close = 0;
+
+      const rawDailyPoints = [];
+
+      simDates.forEach(d => {
+        const dayTxs = txByDate.get(d) || [];
+        let dayBuyCash = 0;
+        let daySellCash = 0;
+        const dInRange = inRange(d);
+
+        dayTxs.forEach(tx => {
+          if (!simStates[tx.code]) {
+            simStates[tx.code] = { lots: [], avgShares: 0, avgTotalCost: 0 };
+          }
+          const st = simStates[tx.code];
+          const amt = calcTradeAmount(tx.shares, tx.price);
+          const fee = calcFee(amt);
+          latestTradePx[tx.code] = tx.price;
+
+          if (tx.side === '買進') {
+            const totCost = amt + fee;
+            dayBuyCash += totCost;
+            st.lots.push({ date: tx.date, remaining: tx.shares, unitCost: totCost / tx.shares });
+            st.avgShares += tx.shares;
+            st.avgTotalCost += totCost;
+          } else {
+            const key = `${tx.date}__${tx.code}`;
+            const budget = dayBuyMap[key] || 0;
+            const dtShares = Math.min(tx.shares, budget);
+            dayBuyMap[key] = Math.max(0, budget - dtShares);
+            const normalShares = tx.shares - dtShares;
+            const normalRate = getNormalSellTaxRate(tx.code);
+            const dtRate = Number(appSettings.dayTradeTaxRate);
+            let tax = 0;
+            if (dtShares > 0 && normalShares > 0) {
+              const dtAmt = calcTradeAmount(dtShares, tx.price);
+              tax = roundAmount(dtAmt * dtRate) + roundAmount((amt - dtAmt) * normalRate);
+            } else if (dtShares > 0) {
+              tax = roundAmount(amt * dtRate);
+            } else {
+              tax = roundAmount(amt * normalRate);
+            }
+            const netProceeds = amt - fee - tax;
+            daySellCash += netProceeds;
+
+            let mCost = 0;
+            if (appSettings.costMethod === 'avg') {
+              if (st.avgShares >= tx.shares && st.avgShares > 0) {
+                mCost = (st.avgTotalCost / st.avgShares) * tx.shares;
+                st.avgShares -= tx.shares;
+                st.avgTotalCost = Math.max(0, st.avgTotalCost - mCost);
+              } else {
+                mCost = st.avgTotalCost;
+                st.avgShares = 0;
+                st.avgTotalCost = 0;
+              }
+            } else {
+              let rem = tx.shares;
+              if (appSettings.costMethod === 'daytrade_fifo' && dtShares > 0) {
+                let dtNeed = dtShares;
+                for (let i = st.lots.length - 1; i >= 0 && dtNeed > 0; i--) {
+                  const lot = st.lots[i];
+                  if (lot.date !== tx.date || lot.remaining <= 0) continue;
+                  const take = Math.min(lot.remaining, dtNeed);
+                  mCost += take * lot.unitCost;
+                  lot.remaining -= take;
+                  dtNeed -= take;
+                  rem -= take;
+                }
+              }
+              for (let i = 0; i < st.lots.length && rem > 0; i++) {
+                const lot = st.lots[i];
+                if (lot.remaining <= 0) continue;
+                const take = Math.min(lot.remaining, rem);
+                mCost += take * lot.unitCost;
+                lot.remaining -= take;
+                rem -= take;
+              }
+            }
+            const rp = netProceeds - Math.round(mCost);
+            cumRealizedAll += rp;
+            if (dInRange) cumRealizedInRange += rp;
+          }
+        });
+
+        // 逐日計算收盤市值與投入成本
+        let endFullMv = 0;
+        let endFullCost = 0;
+        let endRangeMv = 0;
+        let endRangeCost = 0;
+
+        Object.keys(simStates).forEach(code => {
+          const hClose = stockHistoryMap[code]?.[d];
+          if (hClose > 0) latestHistClose[code] = hClose;
+          const px = hClose || latestHistClose[code] || latestTradePx[code] || 0;
+          const st = simStates[code];
+
+          if (appSettings.costMethod === 'avg') {
+            if (st.avgShares > 0) {
+              endFullCost += st.avgTotalCost;
+              endFullMv += px > 0 ? calcTradeAmount(st.avgShares, px) : st.avgTotalCost;
+            }
+          } else {
+            st.lots.forEach(lot => {
+              if (lot.remaining > 0) {
+                const lc = lot.remaining * lot.unitCost;
+                const lm = px > 0 ? calcTradeAmount(lot.remaining, px) : lc;
+                endFullCost += lc;
+                endFullMv += lm;
+                if (!hasRangeFilter || inRange(lot.date)) {
+                  endRangeCost += lc;
+                  endRangeMv += lm;
+                }
+              }
+            });
+          }
+        });
+
+        const denom = prevFullMv + dayBuyCash;
+        const rDay = denom > 0 ? ((endFullMv + daySellCash - denom) / denom) : 0;
+        cumNav = cumNav * (1 + rDay);
+        prevFullMv = endFullMv;
+
+        if (bench0050Map[d]) {
+          lastKnown0050Adj = bench0050Map[d].adjClose;
+          lastKnown0050Close = bench0050Map[d].close;
+        }
+        if (firstNavAll === null) firstNavAll = 1.0;
+        if (!first0050All && lastKnown0050Adj > 0) first0050All = lastKnown0050Adj;
+
+        if (!dInRange && (!startYm || d.slice(0, 7) < startYm)) {
+          baseNavBeforeRange = cumNav;
+          if (lastKnown0050Adj > 0) base0050BeforeRange = lastKnown0050Adj;
+        }
+
+        if (dInRange) {
+          const dispCost = (!hasRangeFilter || includeCarryover || appSettings.costMethod === 'avg') ? Math.round(endFullCost) : Math.round(endRangeCost);
+          const dispMv = (!hasRangeFilter || includeCarryover || appSettings.costMethod === 'avg') ? Math.round(endFullMv) : Math.round(endRangeMv);
+          const dispRealized = hasRangeFilter ? Math.round(cumRealizedInRange) : Math.round(cumRealizedAll);
+          rawDailyPoints.push({
+            date: d,
+            cost: dispCost,
+            marketValue: dispMv,
+            realized: dispRealized,
+            totalPnl: dispRealized + (dispMv - dispCost),
+            cumNav,
+            adj0050: lastKnown0050Adj
+          });
+        }
+      });
+
+      // 若有盤中或較新的即時報價，補上「今日(現價)」點位
+      const lastHistDate = simDates[simDates.length - 1] || '';
+      const hasLiveHoldings = holdings.some(h => h.currentPrice > 0);
+      if (holdings.length > 0 && (!endYm || endYm >= todayYm) && (todayStr > lastHistDate || hasLiveHoldings)) {
+        const liveMv = holdings.reduce((s, h) => s + (h.currentPrice > 0 ? h.marketValue : h.totalCost), 0);
+        const liveDelta = liveMv - totalMarketValue; // 與即時持股總覽完全對齊
+        const liveFullMv = prevFullMv + (liveMv - (rawDailyPoints.length ? rawDailyPoints[rawDailyPoints.length - 1].marketValue : prevFullMv));
+        const rLive = prevFullMv > 0 && hasLiveHoldings ? ((liveFullMv - prevFullMv) / prevFullMv) : 0;
+        const liveNav = cumNav * (1 + rLive);
+        let live0050Adj = lastKnown0050Adj;
+        if (quotesMap['0050']?.price > 0 && lastKnown0050Close > 0 && lastKnown0050Adj > 0) {
+          live0050Adj = lastKnown0050Adj * (quotesMap['0050'].price / lastKnown0050Close);
+        }
+        const dispReal = Math.round(totalRealizedPnl);
+        if (todayStr === lastHistDate && rawDailyPoints.length > 0) {
+          const lastPt = rawDailyPoints[rawDailyPoints.length - 1];
+          lastPt.date = '今日(現價)';
+          lastPt.cost = Math.round(totalHoldingCost);
+          lastPt.marketValue = Math.round(liveMv);
+          lastPt.realized = dispReal;
+          lastPt.totalPnl = Math.round(totalRealizedPnl + totalUnrealizedPnl);
+          lastPt.cumNav = liveNav;
+          lastPt.adj0050 = live0050Adj;
+        } else {
+          rawDailyPoints.push({
+            date: '今日(現價)',
+            cost: Math.round(totalHoldingCost),
+            marketValue: Math.round(liveMv),
+            realized: dispReal,
+            totalPnl: Math.round(totalRealizedPnl + totalUnrealizedPnl),
+            cumNav: liveNav,
+            adj0050: live0050Adj
+          });
+        }
+      }
+
+      equitySeries = rawDailyPoints.map(p => ({
+        date: p.date,
+        cost: p.cost,
+        marketValue: p.marketValue,
+        realized: p.realized,
+        totalPnl: p.totalPnl
+      }));
+
+      // 產生 TWR 比較序列
+      if (rawDailyPoints.length > 0) {
+        const useReset = !hasRangeFilter || twrResetOnRange;
+        const refNav = useReset ? (baseNavBeforeRange || 1.0) : 1.0;
+        const ref0050 = useReset ? (base0050BeforeRange || rawDailyPoints.find(p => p.adj0050 > 0)?.adj0050 || 0) : (first0050All || rawDailyPoints.find(p => p.adj0050 > 0)?.adj0050 || 0);
+
+        // 若有區間起點基準（且區間起點前就有收盤價），加入一個 0% 起跑點使兩曲線共同由 0% 出發
+        if (useReset && (base0050BeforeRange || !hasRangeFilter)) {
+          twrSeries.push({ date: '起點', myPct: 0, benchPct: 0 });
+        }
+        rawDailyPoints.forEach(p => {
+          const myPct = Number(((p.cumNav / refNav - 1) * 100).toFixed(2));
+          const benchPct = (ref0050 > 0 && p.adj0050 > 0) ? Number(((p.adj0050 / ref0050 - 1) * 100).toFixed(2)) : null;
+          twrSeries.push({ date: p.date, myPct, benchPct });
+        });
+
+        const lastTwr = twrSeries[twrSeries.length - 1];
+        const firstRealDate = rawDailyPoints[0].date === '今日(現價)' ? todayStr : rawDailyPoints[0].date;
+        const lastRealDate = rawDailyPoints[rawDailyPoints.length - 1].date === '今日(現價)' ? todayStr : rawDailyPoints[rawDailyPoints.length - 1].date;
+        const spanDays = Math.max(1, diffDays(firstRealDate, lastRealDate));
+        const annMy = spanDays >= 14 ? ((Math.pow(1 + lastTwr.myPct / 100, 365 / spanDays) - 1) * 100) : null;
+        const annBench = (spanDays >= 14 && lastTwr.benchPct !== null) ? ((Math.pow(1 + lastTwr.benchPct / 100, 365 / spanDays) - 1) * 100) : null;
+        twrStats = {
+          myPct: lastTwr.myPct,
+          benchPct: lastTwr.benchPct,
+          alpha: lastTwr.benchPct !== null ? (lastTwr.myPct - lastTwr.benchPct) : null,
+          annMy,
+          annBench,
+          spanDays
+        };
+      }
+    } else {
+      // 尚未同步「歷史股價」時的優雅降級模式
+      equitySeries = Array.from(datePointMap.values());
+      if (holdings.length > 0 && (!endYm || endYm >= todayYm)) {
+        const liveMv = holdings.reduce((s, h) => s + (h.currentPrice > 0 ? h.marketValue : h.totalCost), 0);
+        equitySeries.push({
+          date: '今日(現價)',
+          cost: Math.round(totalHoldingCost),
+          marketValue: Math.round(liveMv),
+          realized: Math.round(totalRealizedPnl),
+          totalPnl: Math.round(totalRealizedPnl + totalUnrealizedPnl)
+        });
+      }
     }
 
     const xirrFlows = [...cashFlowsInRange];
@@ -2086,6 +2403,8 @@
       enrichedTx: enrichedInRange.slice().reverse(),
       enrichedChronological: enrichedInRange,
       equitySeries,
+      twrSeries,
+      twrStats,
       holdings,
       closedStocks,
       allStocksSummary,
@@ -3277,6 +3596,7 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
     const btnAxis = document.getElementById('btnEquityAxisMode');
     if (btnAxis) btnAxis.textContent = equityDualAxis ? '雙軸放大損益' : '同軸金額對比';
 
+    const eqPt = series.length > 45 ? 0 : 2.5;
     chartInstances.equity = new Chart(document.getElementById('chartEquityCurve'), {
       type: 'line',
       data: {
@@ -3288,7 +3608,9 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             borderColor: '#0F172A',
             backgroundColor: 'rgba(15, 23, 42, 0.05)',
             fill: true,
-            tension: 0.2,
+            tension: 0.15,
+            pointRadius: eqPt,
+            pointHoverRadius: 5,
             borderWidth: 2,
             yAxisID: 'y'
           },
@@ -3298,7 +3620,9 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             borderColor: '#2563EB',
             backgroundColor: 'rgba(37, 99, 235, 0.08)',
             fill: false,
-            tension: 0.2,
+            tension: 0.15,
+            pointRadius: eqPt,
+            pointHoverRadius: 5,
             borderWidth: 2.5,
             yAxisID: 'y'
           },
@@ -3308,7 +3632,9 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             borderColor: '#DC2626',
             backgroundColor: '#DC2626',
             fill: false,
-            tension: 0.2,
+            tension: 0.15,
+            pointRadius: eqPt,
+            pointHoverRadius: 5,
             borderWidth: 2,
             yAxisID: equityDualAxis ? 'y1' : 'y'
           },
@@ -3319,7 +3645,9 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
             backgroundColor: '#7C3AED',
             borderDash: [5, 4],
             fill: false,
-            tension: 0.2,
+            tension: 0.15,
+            pointRadius: eqPt,
+            pointHoverRadius: 5,
             borderWidth: 2.2,
             yAxisID: equityDualAxis ? 'y1' : 'y'
           }
@@ -3872,6 +4200,266 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
       closeStockDropdown();
     }
   });
+
+  // ==========================================================
+  // 15. 歷史股價自動同步與 TWR vs 0050 圖表渲染
+  // ==========================================================
+  function buildHistoryMaps(rawArr) {
+    historyPricesRaw = Array.isArray(rawArr) ? rawArr : [];
+    stockHistoryMap = {};
+    bench0050Map = {};
+    historyPricesRaw.forEach(item => {
+      if (!Array.isArray(item) || item.length < 3) return;
+      const d = String(item[0] || '');
+      const c = String(item[1] || '').toUpperCase();
+      const close = Number(item[2] || 0);
+      const adj = Number(item[3] || 0);
+      if (!d || !c || close <= 0) return;
+      if (!stockHistoryMap[c]) stockHistoryMap[c] = {};
+      stockHistoryMap[c][d] = close;
+      if (c === '0050') {
+        bench0050Map[d] = { close, adjClose: adj > 0 ? adj : close };
+      }
+    });
+  }
+
+  function getExpectedLatestMarketDate() {
+    // 依台北時區 (UTC+8) 推算最新應有的已收盤交易日
+    const twNow = new Date(Date.now() + 8 * 3600 * 1000);
+    const fmt = d => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    const day = twNow.getUTCDay(); // 0 Sun .. 6 Sat
+    const hhmm = twNow.getUTCHours() * 100 + twNow.getUTCMinutes();
+    const target = new Date(twNow.getTime());
+
+    if (day === 6) {
+      target.setUTCDate(target.getUTCDate() - 1);
+    } else if (day === 0) {
+      target.setUTCDate(target.getUTCDate() - 2);
+    } else if (hhmm < 1340) {
+      target.setUTCDate(target.getUTCDate() - (day === 1 ? 3 : 1));
+    }
+    return fmt(target);
+  }
+
+  function computeMissingHistoryRequests(forceAll = false) {
+    if (rawTransactions.length === 0) return [];
+    const expectedLatest = getExpectedLatestMarketDate();
+    const txDates = rawTransactions.map(t => t.date).filter(Boolean).sort();
+    const earliestTxDate = txDates[0];
+
+    // 算出每檔股票的首次買進日與是否仍有餘額
+    const stockSpan = {};
+    const sorted = rawTransactions.slice().sort((a, b) => a.date.localeCompare(b.date));
+    sorted.forEach(tx => {
+      if (!stockSpan[tx.code]) {
+        stockSpan[tx.code] = { firstDate: tx.date, lastDate: tx.date, shares: 0 };
+      }
+      const sp = stockSpan[tx.code];
+      if (tx.date < sp.firstDate) sp.firstDate = tx.date;
+      if (tx.date > sp.lastDate) sp.lastDate = tx.date;
+      sp.shares += (tx.side === '買進' ? tx.shares : -tx.shares);
+    });
+
+    const requests = [];
+
+    // 1. 檢查 0050 基準
+    const h0050Dates = Object.keys(bench0050Map).sort();
+    const last0050 = h0050Dates.length ? h0050Dates[h0050Dates.length - 1] : '';
+    const first0050 = h0050Dates.length ? h0050Dates[0] : '';
+    if (forceAll || !last0050 || last0050 < expectedLatest || first0050 > earliestTxDate) {
+      requests.push({ code: '0050', market: '上市', startDate: earliestTxDate, endDate: expectedLatest });
+    }
+
+    // 2. 檢查所有交易過的個股
+    Object.keys(stockSpan).forEach(code => {
+      if (code === '0050') return;
+      const sp = stockSpan[code];
+      const isHeld = sp.shares > 0;
+      const needStart = sp.firstDate;
+      const needEnd = isHeld ? (expectedLatest > sp.lastDate ? expectedLatest : sp.lastDate) : sp.lastDate;
+      const existingDates = stockHistoryMap[code] ? Object.keys(stockHistoryMap[code]).sort() : [];
+      const lastStored = existingDates.length ? existingDates[existingDates.length - 1] : '';
+      const firstStored = existingDates.length ? existingDates[0] : '';
+
+      if (forceAll || !lastStored || lastStored < needEnd || firstStored > needStart) {
+        const meta = stockMasterList.find(m => m.code === code);
+        const startFetch = lastStored && !forceAll && firstStored <= needStart ? lastStored : needStart;
+        requests.push({
+          code,
+          market: meta?.market || '未知',
+          startDate: startFetch,
+          endDate: needEnd
+        });
+      }
+    });
+
+    return requests;
+  }
+
+  async function checkAndSyncHistoryPrices(manual = false) {
+    if (isDemoMode || isHistorySyncing || !authKeyB64) return;
+    if (rawTransactions.length === 0) {
+      if (manual) showToast('尚無交易紀錄，請先新增一筆買賣後再補齊歷史股價', 'info');
+      return;
+    }
+
+    const expectedLatest = getExpectedLatestMarketDate();
+    if (!manual) {
+      const checkedDate = sessionStorage.getItem('autoHistCheckedDate');
+      if (checkedDate === expectedLatest && Object.keys(bench0050Map).length > 0) {
+        return;
+      }
+    }
+
+    const needed = computeMissingHistoryRequests(manual);
+    if (needed.length === 0) {
+      sessionStorage.setItem('autoHistCheckedDate', expectedLatest);
+      if (manual) showToast(`歷史股價已是最新狀態（截至 ${expectedLatest}）！`, 'success');
+      return;
+    }
+
+    await syncHistoryBatches(needed, manual, expectedLatest);
+  }
+
+  function syncAllHistoryPrices(manual = true) {
+    return checkAndSyncHistoryPrices(manual);
+  }
+
+  async function syncHistoryBatches(requests, manual, expectedLatest) {
+    isHistorySyncing = true;
+    const btn = document.getElementById('btnSyncHistory');
+    const icon = document.getElementById('histSpinIcon');
+    if (btn) btn.disabled = true;
+    if (icon) icon.classList.add('fa-spin');
+
+    const chunkSize = 4;
+    const totalChunks = Math.ceil(requests.length / chunkSize);
+    let totalAdded = 0;
+
+    try {
+      for (let i = 0; i < totalChunks; i++) {
+        const chunk = requests.slice(i * chunkSize, (i + 1) * chunkSize);
+        const batchStr = chunk.map(r => `${r.code}|${r.market}|${r.startDate}|${r.endDate}`).join(';');
+        setSyncStatus(`歷史股價 (${i + 1}/${totalChunks})`, 'bg-indigo-100 text-indigo-800 animate-pulse', `正在背景補齊：${chunk.map(c => c.code).join(', ')}`);
+
+        const res = await signedGet('sync_history', { batch: batchStr }, batchStr);
+        if (!res?.ok) throw new Error(res?.error || '同步歷史股價失敗');
+        totalAdded += Number(res.added || 0);
+        if (Array.isArray(res.historyPrices)) {
+          buildHistoryMaps(res.historyPrices);
+        }
+      }
+
+      sessionStorage.setItem('autoHistCheckedDate', expectedLatest);
+      try {
+        localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ rawTransactions, stockMasterList, appSettings, historyPrices: historyPricesRaw }));
+      } catch (_) {}
+
+      const nowStr = new Date().toLocaleString('zh-TW', { hour12: false });
+      setSyncStatus('雲端已同步', 'bg-emerald-100 text-emerald-800', `最後同步：${nowStr}（歷史股價已更新）`);
+      recomputeAndRenderAll();
+      if (manual) showToast(`歷史股價同步完成！共寫入 ${totalAdded} 筆日收盤資料。`, 'success');
+    } catch (err) {
+      setSyncStatus('部分同步異常', 'bg-amber-100 text-amber-800', err.message || '歷史股價補齊中斷');
+      if (manual) showToast(`補齊歷史股價失敗：${err.message}`, 'error');
+    } finally {
+      isHistorySyncing = false;
+      if (btn) btn.disabled = false;
+      if (icon) icon.classList.remove('fa-spin');
+    }
+  }
+
+  function toggleTwrRangeMode() {
+    twrResetOnRange = !twrResetOnRange;
+    const btn = document.getElementById('btnTwrRangeMode');
+    if (btn) btn.textContent = twrResetOnRange ? '區間歸零 (0%起跳)' : '歷史累計延續';
+    recomputeAndRenderAll();
+  }
+
+  function renderTwrBenchmarkChart() {
+    const canvas = document.getElementById('chartTwrBenchmark');
+    const notice = document.getElementById('twrEmptyNotice');
+    const sumEl = document.getElementById('twrCompareSummary');
+    const btnMode = document.getElementById('btnTwrRangeMode');
+    if (!canvas) return;
+
+    if (btnMode) btnMode.textContent = twrResetOnRange ? '區間歸零 (0%起跳)' : '歷史累計延續';
+
+    const series = ledgerModel.twrSeries || [];
+    const st = ledgerModel.twrStats;
+
+    if (series.length === 0) {
+      notice?.classList.remove('hidden');
+      if (sumEl) sumEl.textContent = '尚無歷史收盤價資料，請點擊「補齊歷史股價」載入每日收盤數據。';
+      return;
+    }
+    notice?.classList.add('hidden');
+
+    if (st && sumEl) {
+      const myAnn = st.annMy !== null ? ` (年化 ${formatSignedPct(st.annMy)})` : '';
+      const bAnn = st.annBench !== null ? ` (年化 ${formatSignedPct(st.annBench)})` : '';
+      const bTxt = st.benchPct !== null ? `${formatSignedPct(st.benchPct)}${bAnn}` : '—';
+      const aTxt = st.alpha !== null ? formatSignedPct(st.alpha) : '—';
+      sumEl.innerHTML = `我的組合 TWR：<strong class="num ${pnlColorClass(st.myPct)}">${formatSignedPct(st.myPct)}${myAnn}</strong> ｜ 0050 含息：<strong class="num ${pnlColorClass(st.benchPct || 0)}">${bTxt}</strong> ｜ 超額報酬 (Alpha)：<strong class="num ${pnlColorClass(st.alpha || 0)}">${aTxt}</strong>`;
+    }
+
+    const ptRadius = series.length > 45 ? 0 : 2.5;
+    chartInstances.twr = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: series.map(p => p.date),
+        datasets: [
+          {
+            label: '我的投資組合 (TWR %)',
+            data: series.map(p => p.myPct),
+            borderColor: '#DC2626',
+            backgroundColor: 'rgba(220, 38, 38, 0.08)',
+            borderWidth: 2.5,
+            pointRadius: ptRadius,
+            pointHoverRadius: 5,
+            tension: 0.15,
+            fill: true
+          },
+          {
+            label: '0050 含息還原報酬 (%)',
+            data: series.map(p => p.benchPct),
+            borderColor: '#2563EB',
+            backgroundColor: 'rgba(37, 99, 235, 0.05)',
+            borderWidth: 2.2,
+            borderDash: [5, 3],
+            pointRadius: ptRadius,
+            pointHoverRadius: 5,
+            tension: 0.15,
+            fill: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'bottom', labels: { font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label(ctx) {
+                if (ctx.raw === null || ctx.raw === undefined) return `${ctx.dataset.label}: —`;
+                return `${ctx.dataset.label}: ${formatSignedPct(Number(ctx.raw))}`;
+              }
+            }
+          }
+        },
+        scales: {
+          y: {
+            ticks: { callback: v => `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(1)}%`, font: { size: 10 } }
+          },
+          x: {
+            ticks: { maxTicksLimit: 10, font: { size: 10 } }
+          }
+        }
+      }
+    });
+  }
 
   function detectIsDesktop16x9() {
     const w = window.innerWidth;
