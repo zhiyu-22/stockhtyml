@@ -3469,6 +3469,8 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
     if (!(await ensureChartJs())) return;
     destroyCharts();
 
+    renderTwrBenchmarkChart();
+
     const palette = ['#0F172A', '#2563EB', '#059669', '#D97706', '#DC2626', '#7C3AED', '#0891B2', '#DB2777', '#65A30D', '#475569'];
 
     // 1. 持股配置圓餅圖（市值 / 本金 / 市場別）
@@ -4211,7 +4213,8 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
     historyPricesRaw.forEach(item => {
       if (!Array.isArray(item) || item.length < 3) return;
       const d = String(item[0] || '');
-      const c = String(item[1] || '').toUpperCase();
+      let c = String(item[1] || '').trim().toUpperCase();
+      if (/^\d{2,3}$/.test(c)) c = '00' + c;
       const close = Number(item[2] || 0);
       const adj = Number(item[3] || 0);
       if (!d || !c || close <= 0) return;
@@ -4390,7 +4393,10 @@ const dtRate = Number(appSettings.dayTradeTaxRate);
 
     if (series.length === 0) {
       notice?.classList.remove('hidden');
-      if (sumEl) sumEl.textContent = '尚無歷史收盤價資料，請點擊「補齊歷史股價」載入每日收盤數據。';
+      const cnt0050 = Object.keys(bench0050Map).length;
+      if (sumEl) {
+        sumEl.innerHTML = `尚無可繪製之 TWR 序列｜<span class="num text-amber-700">診斷：交易 ${rawTransactions.length} 筆 · 雲端歷史股價 ${historyPricesRaw.length} 筆 · 0050 ${cnt0050} 筆</span>`;
+      }
       return;
     }
     notice?.classList.add('hidden');
